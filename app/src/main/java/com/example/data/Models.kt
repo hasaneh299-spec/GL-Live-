@@ -116,7 +116,12 @@ data class Team(
     val logoUrl: String? = null
 ) {
     fun displayName(lang: AppLanguage) = if (lang == AppLanguage.AR) nameAr else nameEn
-    fun displayShortName(lang: AppLanguage) = if (lang == AppLanguage.AR) shortNameAr else shortNameEn
+    fun displayShortName(lang: AppLanguage) = TeamShortNameFormatter.formatTeam(
+        shortNameAr = shortNameAr,
+        shortNameEn = shortNameEn,
+        monogram = monogram,
+        lang = lang
+    )
     fun displayCountry(lang: AppLanguage) = if (lang == AppLanguage.AR) countryAr else countryEn
     fun displayStadium(lang: AppLanguage) = if (lang == AppLanguage.AR) stadiumAr else stadiumEn
     fun displayCoach(lang: AppLanguage) = if (lang == AppLanguage.AR) coachAr else coachEn
@@ -490,5 +495,6 @@ data class UserSettings(
     val matchVotes: Map<String, String> = emptyMap(),
     val goalSoundMode: String = "default", // "default", "whistle", "vibrate"
     val dataSaverMode: Boolean = false,
-    val favoritesOnlyAlerts: Boolean = false
+    val favoritesOnlyAlerts: Boolean = false,
+    val englishShortTeamNames: Boolean = true
 )

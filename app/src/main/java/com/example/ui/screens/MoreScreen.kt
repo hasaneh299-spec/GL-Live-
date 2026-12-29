@@ -106,7 +106,8 @@ fun MoreScreen(
     matches: List<Match> = emptyList(),
     onMatchClick: (String) -> Unit = {},
     onOpenSavedNews: () -> Unit = {},
-    onDataSaverModeChange: (Boolean) -> Unit = {}
+    onDataSaverModeChange: (Boolean) -> Unit = {},
+    onEnglishShortTeamNamesChange: (Boolean) -> Unit = {}
 ) {
     var showProfileDialog by remember { mutableStateOf(false) }
     var showLangDialog by remember { mutableStateOf(false) }
@@ -321,6 +322,15 @@ fun MoreScreen(
                     checked = settings.dataSaverMode,
                     onCheckedChange = onDataSaverModeChange,
                     tag = "setting_data_saver_switch"
+                )
+            }
+            item {
+                SettingsSwitchCard(
+                    icon = Icons.Rounded.Language,
+                    title = if (settings.language == AppLanguage.AR) "أسماء الأندية مختصرة بالإنجليزية" else "Short English Club Names",
+                    checked = settings.englishShortTeamNames,
+                    onCheckedChange = onEnglishShortTeamNamesChange,
+                    tag = "setting_english_short_names_switch"
                 )
             }
             item {

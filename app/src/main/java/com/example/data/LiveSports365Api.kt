@@ -112,15 +112,15 @@ object LiveSports365Api {
         return SportsRepository.registerDynamicTeam(
             id = "s365_t_$compId",
             name = nameEn,
-            shortName = if (nameEn.length > 18) nameEn.take(18) else nameEn,
+            shortName = TeamShortNameFormatter.format(nameEn, AppLanguage.EN),
             monogram = monogram,
             league = league,
             logoUrl = if (compId > 0) competitorLogoUrl(compId, imgVer) else null,
             primaryColor = color,
             nameAr = nameAr,
             nameEn = nameEn,
-            shortNameAr = nameAr,
-            shortNameEn = if (nameEn.length > 18) nameEn.take(18) else nameEn
+            shortNameAr = TeamShortNameFormatter.format(nameAr, AppLanguage.AR),
+            shortNameEn = TeamShortNameFormatter.format(nameEn, AppLanguage.EN)
         )
     }
 

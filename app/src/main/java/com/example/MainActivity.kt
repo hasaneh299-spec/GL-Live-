@@ -153,6 +153,9 @@ private fun BalaShootAppShell(viewModel: MainViewModel) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val strings = appStrings(settings.language)
+    androidx.compose.runtime.SideEffect {
+        com.example.data.TeamShortNameFormatter.forceEnglishShortNames = settings.englishShortTeamNames
+    }
     val route = uiState.backStack.lastOrNull() ?: AppRoute.MainTabs
     val showChrome = route is AppRoute.MainTabs
     val context = LocalContext.current
@@ -372,7 +375,8 @@ private fun BalaShootAppShell(viewModel: MainViewModel) {
                                         matches = uiState.matches,
                                         onMatchClick = { viewModel.navigate(AppRoute.MatchDetail(it)) },
                                         onOpenSavedNews = viewModel::openSavedNews,
-                                        onDataSaverModeChange = viewModel::setDataSaverMode
+                                        onDataSaverModeChange = viewModel::setDataSaverMode,
+                                        onEnglishShortTeamNamesChange = viewModel::setEnglishShortTeamNames
                                     )
                                 }
                             }

@@ -700,6 +700,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setGoalSoundMode(mode: String) = viewModelScope.launch { store.setGoalSoundMode(mode) }
     fun setDataSaverMode(enabled: Boolean) = viewModelScope.launch { store.setDataSaverMode(enabled) }
     fun setFavoritesOnlyAlerts(enabled: Boolean) = viewModelScope.launch { store.setFavoritesOnlyAlerts(enabled) }
+    fun setEnglishShortTeamNames(enabled: Boolean) {
+        com.example.data.TeamShortNameFormatter.forceEnglishShortNames = enabled
+        viewModelScope.launch { store.setEnglishShortTeamNames(enabled) }
+    }
     fun toggleBookmarkArticle(articleId: String) = viewModelScope.launch { store.toggleBookmarkArticle(articleId) }
     fun voteOnMatch(matchId: String, pick: String) = viewModelScope.launch { store.setMatchVote(matchId, pick) }
 

@@ -41,6 +41,7 @@ class PreferencesStore(private val context: Context) {
         val MATCH_VOTES_RAW = stringSetPreferencesKey("match_votes_raw")
         val GOAL_SOUND_MODE = stringPreferencesKey("goal_sound_mode")
         val DATA_SAVER_MODE = booleanPreferencesKey("data_saver_mode")
+        val FAVORITES_ONLY_ALERTS = booleanPreferencesKey("favorites_only_alerts")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { prefs ->
@@ -92,7 +93,8 @@ class PreferencesStore(private val context: Context) {
                 if (parts.size == 2) parts[0] to parts[1] else null
             }.toMap(),
             goalSoundMode = prefs[Keys.GOAL_SOUND_MODE] ?: "default",
-            dataSaverMode = prefs[Keys.DATA_SAVER_MODE] ?: false
+            dataSaverMode = prefs[Keys.DATA_SAVER_MODE] ?: false,
+            favoritesOnlyAlerts = prefs[Keys.FAVORITES_ONLY_ALERTS] ?: false
         )
     }
 
@@ -222,6 +224,10 @@ class PreferencesStore(private val context: Context) {
 
     suspend fun setDataSaverMode(enabled: Boolean) {
         context.dataStore.edit { it[Keys.DATA_SAVER_MODE] = enabled }
+    }
+
+    suspend fun setFavoritesOnlyAlerts(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.FAVORITES_ONLY_ALERTS] = enabled }
     }
 
     suspend fun toggleBookmarkArticle(articleId: String) {

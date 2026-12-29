@@ -699,6 +699,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setAutoLiveRefresh(enabled: Boolean) = viewModelScope.launch { store.setAutoLiveRefresh(enabled) }
     fun setGoalSoundMode(mode: String) = viewModelScope.launch { store.setGoalSoundMode(mode) }
     fun setDataSaverMode(enabled: Boolean) = viewModelScope.launch { store.setDataSaverMode(enabled) }
+    fun setFavoritesOnlyAlerts(enabled: Boolean) = viewModelScope.launch { store.setFavoritesOnlyAlerts(enabled) }
     fun toggleBookmarkArticle(articleId: String) = viewModelScope.launch { store.toggleBookmarkArticle(articleId) }
     fun voteOnMatch(matchId: String, pick: String) = viewModelScope.launch { store.setMatchVote(matchId, pick) }
 

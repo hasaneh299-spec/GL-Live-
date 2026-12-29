@@ -143,21 +143,23 @@ suspend fun shareMatchCardImage(
     stadiumText: String,
     timeLabel: String,
     statusLabel: String,
-    lang: AppLanguage
+    lang: AppLanguage,
+    isStoryFormat: Boolean = false
 ): Boolean = withContext(Dispatchers.Default) {
     runCatching {
         val bitmap = when (style) {
             ShareCardStyle.RESULT -> renderMatchResultCard(
-                match, league, home, away, events, stadiumText, timeLabel, statusLabel, lang
+                match, league, home, away, events, stadiumText, timeLabel, statusLabel, lang, isStoryFormat
             )
             ShareCardStyle.LINEUP -> renderLineupPitchCard(
-                match, league, home, away, homeLineup, awayLineup, homeFormation, awayFormation, lang
+                match, league, home, away, homeLineup, awayLineup, homeFormation, awayFormation, lang, isStoryFormat
             )
         }
         val dir = File(context.cacheDir, "share_cards").apply { mkdirs() }
         // Clean old generated cards to keep cache tidy
         dir.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 60_000L }?.forEach { it.delete() }
-        val file = File(dir, "gl_live_${style.name.lowercase()}_${match.id}.png")
+        val formatSuffix = if (isStoryFormat) "_story" else ""
+        val file = File(dir, "gl_live_${style.name.lowercase()}_${match.id}$formatSuffix.png")
         FileOutputStream(file).use { out ->
             bitmap.compress(Bitmap.CompressFormat.PNG, 95, out)
         }
@@ -198,10 +200,14 @@ private fun renderMatchResultCard(
     stadiumText: String,
     timeLabel: String,
     statusLabel: String,
-    lang: AppLanguage
+    lang: AppLanguage,
+    isStoryFormat: Boolean = false
 ): Bitmap {
     val w = 1080
-    val h = 1350
+    val h = if (isStoryFormat) 1920 else 1350
+    val topInset = if (isStoryFormat) 210f else 0f
+    val bottomInset = if (isStoryFormat) 210f else 0f
+    val yOffset = if (isStoryFormat) 245f else 0f
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
 
@@ -217,25 +223,26 @@ private fun renderMatchResultCard(
     c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), bgPaint)
 
     // Subtle team ambient glows
+    val glowY = 540f + yOffset
     val homeGlow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         shader = RadialGradient(
-            180f, 540f, 520f,
+            180f, glowY, 560f,
             intArrayOf(withAlpha(home.primaryColor.toArgb(), 88), AColor.TRANSPARENT),
             null, Shader.TileMode.CLAMP
         )
     }
-    c.drawCircle(180f, 540f, 520f, homeGlow)
+    c.drawCircle(180f, glowY, 560f, homeGlow)
     val awayGlow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         shader = RadialGradient(
-            w - 180f, 540f, 520f,
+            w - 180f, glowY, 560f,
             intArrayOf(withAlpha(away.primaryColor.toArgb(), 88), AColor.TRANSPARENT),
             null, Shader.TileMode.CLAMP
         )
     }
-    c.drawCircle(w - 180f, 540f, 520f, awayGlow)
+    c.drawCircle(w - 180f, glowY, 560f, awayGlow)
 
-    // Outer glass border card
-    val cardRect = RectF(56f, 64f, w - 56f, h - 64f)
+    // Outer glass border card (keeps safe Story/TikTok UI margins when 9:16)
+    val cardRect = RectF(56f, 64f + topInset, w - 56f, h - 64f - bottomInset)
     val cardFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x550C3833.toInt() }
     val cardStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0x6616A394.toInt()
@@ -248,34 +255,34 @@ private fun renderMatchResultCard(
     val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
 
     // Brand badge top
-    val brandRect = RectF(w / 2f - 130f, 118f, w / 2f + 130f, 178f)
+    val brandRect = RectF(w / 2f - 130f, 118f + yOffset, w / 2f + 130f, 178f + yOffset)
     c.drawRoundRect(brandRect, 30f, 30f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF0FA391.toInt() })
     textPaint.color = AColor.WHITE
     textPaint.textSize = 30f
     textPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    c.drawText("GL LIVE", w / 2f, 159f, textPaint)
+    c.drawText("GL LIVE", w / 2f, 159f + yOffset, textPaint)
 
     // League & round
     textPaint.color = 0xFFD1FAE5.toInt()
     textPaint.textSize = 36f
     textPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    c.drawText(league.displayName(lang), w / 2f, 250f, textPaint)
+    c.drawText(league.displayName(lang), w / 2f, 250f + yOffset, textPaint)
 
     textPaint.color = 0xFF94A3B8.toInt()
     textPaint.textSize = 26f
     textPaint.typeface = Typeface.DEFAULT
-    c.drawText(match.displayRound(lang), w / 2f, 294f, textPaint)
+    c.drawText(match.displayRound(lang), w / 2f, 294f + yOffset, textPaint)
 
     // Team crests (monogram circles)
-    drawShareCrest(c, 260f, 520f, 98f, home)
-    drawShareCrest(c, w - 260f, 520f, 98f, away)
+    drawShareCrest(c, 260f, 520f + yOffset, 98f, home)
+    drawShareCrest(c, w - 260f, 520f + yOffset, 98f, away)
 
     // Team names
     textPaint.color = AColor.WHITE
     textPaint.textSize = 38f
     textPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    c.drawText(home.displayShortName(lang).take(14), 260f, 678f, textPaint)
-    c.drawText(away.displayShortName(lang).take(14), w - 260f, 678f, textPaint)
+    c.drawText(home.displayShortName(lang).take(14), 260f, 678f + yOffset, textPaint)
+    c.drawText(away.displayShortName(lang).take(14), w - 260f, 678f + yOffset, textPaint)
 
     // Score or Kickoff time
     val scoreText = when (match.status) {
@@ -285,7 +292,7 @@ private fun renderMatchResultCard(
     textPaint.color = AColor.WHITE
     textPaint.textSize = if (match.status == MatchStatus.UPCOMING) 68f else 98f
     textPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    c.drawText(scoreText, w / 2f, 548f, textPaint)
+    c.drawText(scoreText, w / 2f, 548f + yOffset, textPaint)
 
     // Status pill
     val pillColor = when (match.status) {
@@ -293,19 +300,19 @@ private fun renderMatchResultCard(
         MatchStatus.FINISHED -> 0xFF0FA391.toInt()
         MatchStatus.UPCOMING -> 0xFF334155.toInt()
     }
-    val statusRect = RectF(w / 2f - 135f, 594f, w / 2f + 135f, 648f)
+    val statusRect = RectF(w / 2f - 135f, 594f + yOffset, w / 2f + 135f, 648f + yOffset)
     c.drawRoundRect(statusRect, 27f, 27f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pillColor })
     textPaint.color = AColor.WHITE
     textPaint.textSize = 26f
     textPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    c.drawText(statusLabel, w / 2f, 630f, textPaint)
+    c.drawText(statusLabel, w / 2f, 630f + yOffset, textPaint)
 
     // Divider line
     val divPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0x33FFFFFF
         strokeWidth = 2f
     }
-    c.drawLine(120f, 760f, w - 120f, 760f, divPaint)
+    c.drawLine(120f, 760f + yOffset, w - 120f, 760f + yOffset, divPaint)
 
     // Key goal scorers / red cards
     val keyEvents = events.filter { it.type == "goal" || it.type == "red" }.sortedBy { it.minute }.take(6)
@@ -313,9 +320,9 @@ private fun renderMatchResultCard(
         textPaint.color = 0xFF5EEAD4.toInt()
         textPaint.textSize = 26f
         textPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        c.drawText(if (lang == AppLanguage.AR) "أبرز الأحداث" else "KEY MOMENTS", w / 2f, 822f, textPaint)
+        c.drawText(if (lang == AppLanguage.AR) "أبرز الأحداث" else "KEY MOMENTS", w / 2f, 822f + yOffset, textPaint)
 
-        var y = 880f
+        var y = 880f + yOffset
         keyEvents.forEach { ev ->
             val icon = if (ev.type == "red") "🟥" else "⚽"
             val side = if (ev.isHome) home.displayShortName(lang) else away.displayShortName(lang)
@@ -333,25 +340,26 @@ private fun renderMatchResultCard(
             if (lang == AppLanguage.AR) "${home.displayName(lang)} × ${away.displayName(lang)}"
             else "${home.displayName(lang)} vs ${away.displayName(lang)}",
             w / 2f,
-            890f,
+            890f + yOffset,
             textPaint
         )
         textPaint.textSize = 26f
-        c.drawText(match.dateLabel, w / 2f, 944f, textPaint)
+        c.drawText(match.dateLabel, w / 2f, 944f + yOffset, textPaint)
     }
 
     // Bottom footer (stadium + watermark)
-    c.drawLine(120f, h - 190f, w - 120f, h - 190f, divPaint)
+    val footerAnchor = h - bottomInset
+    c.drawLine(120f, footerAnchor - 190f, w - 120f, footerAnchor - 190f, divPaint)
     textPaint.color = 0xFFCBD5E1.toInt()
     textPaint.textSize = 26f
-    c.drawText(stadiumText.take(36), w / 2f, h - 138f, textPaint)
+    c.drawText(stadiumText.take(36), w / 2f, footerAnchor - 138f, textPaint)
     textPaint.color = 0xFF5EEAD4.toInt()
     textPaint.textSize = 22f
     textPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     c.drawText(
         if (lang == AppLanguage.AR) "تغطية مباشرة عبر تطبيق GL Live" else "Live coverage on GL Live",
         w / 2f,
-        h - 94f,
+        footerAnchor - 94f,
         textPaint
     )
     return bmp
@@ -366,10 +374,13 @@ private fun renderLineupPitchCard(
     awayLineup: List<PitchPlayerNode>,
     homeFormation: String,
     awayFormation: String,
-    lang: AppLanguage
+    lang: AppLanguage,
+    isStoryFormat: Boolean = false
 ): Bitmap {
     val w = 1080
-    val h = 1350
+    val h = if (isStoryFormat) 1920 else 1350
+    val topSafe = if (isStoryFormat) 210f else 0f
+    val bottomSafe = if (isStoryFormat) 220f else 0f
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
 
@@ -381,22 +392,22 @@ private fun renderLineupPitchCard(
     tPaint.color = 0xFF5EEAD4.toInt()
     tPaint.textSize = 26f
     tPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-    c.drawText("GL LIVE • ${league.displayName(lang)}", w / 2f, 64f, tPaint)
+    c.drawText("GL LIVE • ${league.displayName(lang)}", w / 2f, 64f + topSafe, tPaint)
 
     tPaint.color = AColor.WHITE
     tPaint.textSize = 36f
     c.drawText(
         "${home.displayShortName(lang)} ($homeFormation)  vs  ${away.displayShortName(lang)} ($awayFormation)",
         w / 2f,
-        118f,
+        118f + topSafe,
         tPaint
     )
 
     // Pitch rect
     val pLeft = 72f
-    val pTop = 158f
+    val pTop = 158f + topSafe
     val pRight = w - 72f
-    val pBottom = h - 104f
+    val pBottom = h - 104f - bottomSafe
     val pW = pRight - pLeft
     val pH = pBottom - pTop
     val pitchRect = RectF(pLeft, pTop, pRight, pBottom)
@@ -447,7 +458,7 @@ private fun renderLineupPitchCard(
     c.drawText(
         if (lang == AppLanguage.AR) "تشكيلة المباراة • تطبيق GL Live" else "Match Lineups • GL Live App",
         w / 2f,
-        h - 46f,
+        h - 46f - bottomSafe,
         tPaint
     )
     return bmp
@@ -523,12 +534,13 @@ fun MatchShareBottomSheet(
     hasLineup: Boolean,
     lang: AppLanguage,
     onDismiss: () -> Unit,
-    onShareResultCard: suspend () -> Boolean,
-    onShareLineupCard: suspend () -> Boolean,
+    onShareResultCard: suspend (Boolean) -> Boolean,
+    onShareLineupCard: suspend (Boolean) -> Boolean,
     onSharePlainText: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
     var busyStyle by remember { mutableStateOf<String?>(null) }
+    var isStoryFormat by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -548,17 +560,61 @@ fun MatchShareBottomSheet(
                 fontWeight = FontWeight.ExtraBold
             )
             Text(
-                text = if (lang == AppLanguage.AR) "اختر تصميم البطاقة الجاهزة للمشاركة عبر واتساب والتواصل الاجتماعي"
-                else "Choose a broadcast-ready card design to share",
+                text = if (lang == AppLanguage.AR) "اختر مقاس وتصميم البطاقة الجاهزة للمشاركة عبر واتساب وتيك توك وإنستغرام"
+                else "Choose card size and style ready for WhatsApp, TikTok & Instagram",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Spacer(Modifier.height(4.dp))
+
+            // Format toggle: 4:5 Feed vs 9:16 Story / TikTok
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(
+                    false to (if (lang == AppLanguage.AR) "منشور 4:5" else "Feed 4:5"),
+                    true to (if (lang == AppLanguage.AR) "ستوري وتيك توك 9:16" else "Story / TikTok 9:16")
+                ).forEach { (storyOption, label) ->
+                    val selected = isStoryFormat == storyOption
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { isStoryFormat = storyOption }
+                            .testTag(if (storyOption) "share_format_story" else "share_format_feed")
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(2.dp))
 
             ShareOptionRow(
                 icon = Icons.Rounded.Image,
                 title = if (lang == AppLanguage.AR) "بطاقة النتيجة الاحترافية" else "Broadcast Score Card",
-                subtitle = if (lang == AppLanguage.AR) "صورة مصممة تتضمن الشعارات والنتيجة وأبرز الأحداث" else "Styled PNG with teams, score, stadium & key moments",
+                subtitle = if (lang == AppLanguage.AR) {
+                    if (isStoryFormat) "تصميم عمودي 9:16 بهوامش آمنة للستوري وتيك توك" else "صورة مصممة تتضمن الشعارات والنتيجة وأبرز الأحداث"
+                } else {
+                    if (isStoryFormat) "Vertical 9:16 PNG with safe Story/TikTok margins" else "Styled PNG with teams, score, stadium & key moments"
+                },
                 isLoading = busyStyle == "result",
                 accent = MaterialTheme.colorScheme.primary,
                 testTag = "share_result_card_option",
@@ -566,7 +622,7 @@ fun MatchShareBottomSheet(
                     if (busyStyle != null) return@ShareOptionRow
                     busyStyle = "result"
                     scope.launch {
-                        onShareResultCard()
+                        onShareResultCard(isStoryFormat)
                         busyStyle = null
                         onDismiss()
                     }
@@ -577,7 +633,11 @@ fun MatchShareBottomSheet(
                 ShareOptionRow(
                     icon = Icons.Rounded.Stadium,
                     title = if (lang == AppLanguage.AR) "بطاقة التشكيلة على الملعب" else "Tactical Lineup Card",
-                    subtitle = if (lang == AppLanguage.AR) "صورة كاملة للملعب بتوزيع الفريقين والأرقام والخطط" else "Full stadium pitch PNG with formations & player numbers",
+                    subtitle = if (lang == AppLanguage.AR) {
+                        if (isStoryFormat) "ملعب عمودي 9:16 مناسب لنشر التشكيلة في ستوري وتيك توك" else "صورة كاملة للملعب بتوزيع الفريقين والأرقام والخطط"
+                    } else {
+                        if (isStoryFormat) "Vertical 9:16 pitch PNG ready for Stories & TikTok" else "Full stadium pitch PNG with formations & player numbers"
+                    },
                     isLoading = busyStyle == "lineup",
                     accent = MaterialTheme.colorScheme.secondary,
                     testTag = "share_lineup_card_option",
@@ -585,7 +645,7 @@ fun MatchShareBottomSheet(
                         if (busyStyle != null) return@ShareOptionRow
                         busyStyle = "lineup"
                         scope.launch {
-                            onShareLineupCard()
+                            onShareLineupCard(isStoryFormat)
                             busyStyle = null
                             onDismiss()
                         }

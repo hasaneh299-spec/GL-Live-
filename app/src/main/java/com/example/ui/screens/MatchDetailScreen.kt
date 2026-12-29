@@ -526,6 +526,19 @@ fun MatchDetailScreen(
                                     }
                                 }
                             } else {
+                                val quickStats = matchSummary?.stats.orEmpty()
+                                if (quickStats.isNotEmpty()) {
+                                    item(key = "overview_quick_stats_strip") {
+                                        QuickMatchStatsStrip(
+                                            stats = quickStats,
+                                            homeColor = MaterialTheme.colorScheme.primary,
+                                            awayColor = MaterialTheme.colorScheme.secondary,
+                                            lang = lang,
+                                            onViewAll = { selectedTab = 2 }
+                                        )
+                                    }
+                                }
+
                                 // Match Details Info Rows (Live / Finished)
                                 item {
                                     Text(strings.details, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
@@ -1241,7 +1254,7 @@ fun MatchDetailScreen(
             hasLineup = effectiveHomeLineup.isNotEmpty() || effectiveAwayLineup.isNotEmpty(),
             lang = lang,
             onDismiss = { showShareSheet = false },
-            onShareResultCard = {
+            onShareResultCard = { isStory ->
                 shareMatchCardImage(
                     context = context,
                     style = ShareCardStyle.RESULT,
@@ -1257,10 +1270,11 @@ fun MatchDetailScreen(
                     stadiumText = stadiumText,
                     timeLabel = timeText,
                     statusLabel = statusBadgeLabel,
-                    lang = lang
+                    lang = lang,
+                    isStoryFormat = isStory
                 )
             },
-            onShareLineupCard = {
+            onShareLineupCard = { isStory ->
                 shareMatchCardImage(
                     context = context,
                     style = ShareCardStyle.LINEUP,
@@ -1276,7 +1290,8 @@ fun MatchDetailScreen(
                     stadiumText = stadiumText,
                     timeLabel = timeText,
                     statusLabel = statusBadgeLabel,
-                    lang = lang
+                    lang = lang,
+                    isStoryFormat = isStory
                 )
             },
             onSharePlainText = {

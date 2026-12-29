@@ -677,6 +677,189 @@ internal fun InfoDetailCard(
 }
 
 @Composable
+internal fun QuickMatchStatsStrip(
+    stats: List<MatchStatItem>,
+    homeColor: Color,
+    awayColor: Color,
+    lang: AppLanguage,
+    onViewAll: () -> Unit
+) {
+    val findByEn: (String) -> MatchStatItem? = { key ->
+        stats.firstOrNull { it.labelEn.equals(key, ignoreCase = true) }
+    }
+    val possession = findByEn("Possession")
+    val onTarget = findByEn("Shots on Target")
+    val totalShots = findByEn("Total Shots")
+    val corners = findByEn("Corners")
+    if (possession == null && onTarget == null && totalShots == null && corners == null) return
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onViewAll)
+            .testTag("quick_stats_strip_card")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(28.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = if (lang == AppLanguage.AR) "ملخص الإحصائيات السريع" else "Quick Stats",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = if (lang == AppLanguage.AR) "كل الإحصائيات" else "All Stats",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = if (lang == AppLanguage.AR) "عرض كل الإحصائيات" else "View all stats",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            if (possession != null) {
+                val sum = (possession.homeValue + possession.awayValue).coerceAtLeast(1f)
+                val homeFrac = (possession.homeValue / sum).coerceIn(0.10f, 0.90f)
+                val awayFrac = 1f - homeFrac
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = possession.homeDisplay,
+                            fontFamily = DisplayLatinFontFamily,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 13.sp,
+                            color = homeColor
+                        )
+                        Text(
+                            text = if (lang == AppLanguage.AR) "الاستحواذ" else "Possession",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = possession.awayDisplay,
+                            fontFamily = DisplayLatinFontFamily,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 13.sp,
+                            color = awayColor
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(homeFrac)
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp))
+                                .background(homeColor)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(awayFrac)
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp))
+                                .background(awayColor)
+                        )
+                    }
+                }
+            }
+
+            val miniItems = listOfNotNull(
+                onTarget?.let { Triple(if (lang == AppLanguage.AR) "على المرمى" else "On Target", it.homeDisplay, it.awayDisplay) },
+                totalShots?.let { Triple(if (lang == AppLanguage.AR) "التسديدات" else "Shots", it.homeDisplay, it.awayDisplay) },
+                corners?.let { Triple(if (lang == AppLanguage.AR) "الركنيات" else "Corners", it.homeDisplay, it.awayDisplay) }
+            )
+            if (miniItems.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    miniItems.forEach { (label, hv, av) ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = 10.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = hv,
+                                        fontFamily = DisplayLatinFontFamily,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 13.sp,
+                                        color = homeColor
+                                    )
+                                    Text(
+                                        text = "-",
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = av,
+                                        fontFamily = DisplayLatinFontFamily,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 13.sp,
+                                        color = awayColor
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 internal fun MatchStatComparisonRow(
     stat: MatchStatItem,
     language: AppLanguage,

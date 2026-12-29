@@ -60,9 +60,13 @@ class LiveScoreBackgroundWorker(
             var summaryFetches = 0
             matches.forEach { rawMatch ->
                 var m = rawMatch
-                val isTracked = settings.alertedMatchIds.contains(m.id) ||
-                    settings.favoriteTeamIds.contains(m.homeTeamId) ||
+                val isFavoriteMatch = settings.favoriteTeamIds.contains(m.homeTeamId) ||
                     settings.favoriteTeamIds.contains(m.awayTeamId)
+                val isTracked = if (settings.favoritesOnlyAlerts) {
+                    isFavoriteMatch
+                } else {
+                    isFavoriteMatch || settings.alertedMatchIds.contains(m.id)
+                }
 
                 val needSummaryCheck = isTracked && canNotify && prevJson != null &&
                     (settings.lineupAlerts || settings.redCardAlerts) &&

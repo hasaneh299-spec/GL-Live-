@@ -37,6 +37,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FilterList
@@ -480,6 +481,88 @@ fun MatchesScreen(
                                             .size(4.dp)
                                             .clip(CircleShape)
                                             .background(if (selected) Color.White.copy(alpha = 0.85f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            val showOfflineBanner = (!uiState.isLiveDataLoaded || uiState.matchesError != null) &&
+                (uiState.lastUpdatedLabel != null || uiState.matches.isNotEmpty())
+            if (showOfflineBanner) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = GoldStar.copy(alpha = 0.14f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .border(1.dp, GoldStar.copy(alpha = 0.42f), RoundedCornerShape(12.dp))
+                        .testTag("offline_cache_banner")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CloudOff,
+                            contentDescription = if (lang == AppLanguage.AR) "وضع عدم الاتصال" else "Offline mode",
+                            tint = GoldStar,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (lang == AppLanguage.AR) {
+                                "وضع عدم الاتصال • آخر تحديث ${uiState.lastUpdatedLabel ?: "—"}"
+                            } else {
+                                "Offline mode • Last updated ${uiState.lastUpdatedLabel ?: "—"}"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .height(48.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onRefresh()
+                                }
+                                .padding(horizontal = 4.dp)
+                                .testTag("offline_retry_button")
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surface,
+                                modifier = Modifier
+                                    .height(32.dp)
+                                    .border(1.dp, GoldStar.copy(alpha = 0.5f), CircleShape)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Refresh,
+                                        contentDescription = if (lang == AppLanguage.AR) "إعادة المحاولة" else "Retry",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = if (lang == AppLanguage.AR) "إعادة" else "Retry",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1
                                     )
                                 }
                             }

@@ -83,7 +83,7 @@ jobs:
           KEY_SHA_SHORT: ${{ steps.keystore.outputs.sha256_short }}
         run: |
           VERSION_NAME=$(grep -oE 'versionName\s*=\s*"[^"]+"' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)"/\1/')
-          VERSION_NAME="${VERSION_NAME:-1.7}"
+          VERSION_NAME="${VERSION_NAME:-1.8}"
           TAG="v${VERSION_NAME}"
           BUILD_NUM="${GITHUB_RUN_NUMBER:-1}"
           COMMIT_MSG=$(git log -1 --pretty=%s | tr '\r\n' ' ')
@@ -92,6 +92,7 @@ jobs:
           APK_SRC="app/build/outputs/apk/debug/app-debug.apk"
           APK_RENAMED="GL-Live-${TAG}-b${BUILD_NUM}.apk"
           cp "$APK_SRC" "$APK_RENAMED"
+          APK_SIZE=$(du -h "$APK_RENAMED" | cut -f1)
 
           NOTES_FILE="release-notes.md"
           {
@@ -100,6 +101,7 @@ jobs:
             if [ -n "$COMMIT_MSG" ]; then
               echo "- آخر تعديل: ${COMMIT_MSG}"
             fi
+            echo "- حجم الملف: ${APK_SIZE}"
             echo "- رمز التحديث: \`${SHORT_SHA}\`"
             echo "- بصمة التوقيع الثابتة: \`${KEY_SHA_SHORT}...\`"
             echo "- وقت البناء: ${UTC_NOW}"

@@ -501,7 +501,8 @@ private fun BalaShootAppShell(viewModel: MainViewModel) {
                                     onClearAll = viewModel::clearAlertsInbox,
                                     onOpenMatch = { viewModel.navigate(AppRoute.MatchDetail(it)) },
                                     onPermissionUpdated = viewModel::refreshNotificationPermissionState,
-                                    onGoalSoundModeChange = viewModel::setGoalSoundMode
+                                    onGoalSoundModeChange = viewModel::setGoalSoundMode,
+                                    onFavoritesOnlyAlertsChange = viewModel::setFavoritesOnlyAlerts
                                 )
                             }
                             is AppRoute.NewsDetail -> {

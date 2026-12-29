@@ -489,5 +489,6 @@ data class UserSettings(
     val bookmarkedArticleIds: Set<String> = emptySet(),
     val matchVotes: Map<String, String> = emptyMap(),
     val goalSoundMode: String = "default", // "default", "whistle", "vibrate"
-    val dataSaverMode: Boolean = false
+    val dataSaverMode: Boolean = false,
+    val favoritesOnlyAlerts: Boolean = false
 )

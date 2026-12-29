@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.SportsScore
 import androidx.compose.material.icons.rounded.SportsSoccer
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -83,7 +84,8 @@ fun NotificationsCenterScreen(
     onClearAll: () -> Unit,
     onOpenMatch: (String) -> Unit,
     onPermissionUpdated: () -> Unit,
-    onGoalSoundModeChange: (String) -> Unit = {}
+    onGoalSoundModeChange: (String) -> Unit = {},
+    onFavoritesOnlyAlertsChange: (Boolean) -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
     val context = LocalContext.current
@@ -236,6 +238,69 @@ fun NotificationsCenterScreen(
                             onClick = { onSendTestAlert(NotificationType.TRANSFER) },
                             modifier = Modifier.weight(1f)
                         )
+                    }
+                }
+
+                // Smart Focus: Favorites-Only Alerts
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = if (settings.favoritesOnlyAlerts) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                        else MaterialTheme.colorScheme.surface,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(
+                                1.dp,
+                                if (settings.favoritesOnlyAlerts) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                else MaterialTheme.colorScheme.outlineVariant,
+                                RoundedCornerShape(18.dp)
+                            )
+                            .clickable { onFavoritesOnlyAlertsChange(!settings.favoritesOnlyAlerts) }
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Star,
+                                    contentDescription = if (lang == AppLanguage.AR) "الفرق المفضلة" else "Favorite teams",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (lang == AppLanguage.AR) "تنبيهات الفرق المفضلة فقط" else "Favorites-only alerts",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = if (lang == AppLanguage.AR) {
+                                        "إيقاف الإزعاج والتركيز على فرقك المتابَعة (${settings.favoriteTeamIds.size} فرق)"
+                                    } else {
+                                        "Focus alerts on your ${settings.favoriteTeamIds.size} followed teams only"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = settings.favoritesOnlyAlerts,
+                                onCheckedChange = onFavoritesOnlyAlertsChange,
+                                colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.primary),
+                                modifier = Modifier.testTag("favorites_only_alerts_switch")
+                            )
+                        }
                     }
                 }
 

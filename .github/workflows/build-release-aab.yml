@@ -1,11 +1,7 @@
-name: Build Glspor APK
+name: Build Glspor APK (Manual Artifact)
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-      - master
 
 jobs:
   build:

@@ -43,19 +43,28 @@ jobs:
           KEY_SOURCE=""
           KEY_CERT_SHA256=""
 
+          echo "DEBUG_KEYSTORE_BASE64 length: ${#DEBUG_KEYSTORE_BASE64}"
+          if [ -f "${GITHUB_WORKSPACE}/debug.keystore.base64" ]; then
+            echo "Repo debug.keystore.base64 exists (bytes: $(wc -c < "${GITHUB_WORKSPACE}/debug.keystore.base64"))"
+          else
+            echo "Repo debug.keystore.base64 NOT found in ${GITHUB_WORKSPACE}"
+          fi
+
           try_validate_keystore() {
             local candidate="$1"
             if [ ! -s "${candidate}" ]; then
+              echo "Candidate keystore is empty."
               return 1
             fi
-            if ! KEYTOOL_OUT=$(LANG=C keytool -list -v -keystore "${candidate}" -storepass "${STORE_PASS}" -alias "${KEY_ALIAS}" 2>&1); then
-              echo "keytool check failed: $(printf '%s\n' "${KEYTOOL_OUT}" | head -n 3 | tr '\r\n' ' ')" >&2
+            local kt_out=""
+            if ! kt_out=$(LANG=C keytool -list -v -keystore "${candidate}" -storepass "${STORE_PASS}" -alias "${KEY_ALIAS}" 2>&1); then
+              echo "keytool check failed: $(printf '%s\n' "${kt_out}" | tr '\r\n' ' ')"
               return 1
             fi
             local fp
-            fp=$(printf '%s\n' "${KEYTOOL_OUT}" | awk -F'SHA256:' '/SHA256:/ {print $2; exit}' | tr -d ' :\r\n' | tr 'A-F' 'a-f')
+            fp=$(printf '%s\n' "${kt_out}" | awk -F'SHA256:' '/SHA256:/ && !found {found=1; print $2}' | tr -d ' :\r\n' | tr 'A-F' 'a-f')
             if [ -z "${fp}" ]; then
-              echo "Could not extract SHA-256 fingerprint from keystore." >&2
+              echo "Could not extract SHA-256 fingerprint from keytool output."
               return 1
             fi
             KEY_CERT_SHA256="${fp}"
@@ -65,7 +74,8 @@ jobs:
           # 1. Try GitHub Secret DEBUG_KEYSTORE_BASE64 first (kept completely untouched).
           if [ -n "${DEBUG_KEYSTORE_BASE64}" ]; then
             TMP_SECRET_KS=$(mktemp)
-            if printf '%s' "${DEBUG_KEYSTORE_BASE64}" | tr -d '\r\n ' | base64 -d > "${TMP_SECRET_KS}" 2>/dev/null; then
+            B64_ERR=""
+            if B64_ERR=$(printf '%s' "${DEBUG_KEYSTORE_BASE64}" | tr -d '\r\n ' | base64 -d 2>&1 > "${TMP_SECRET_KS}"); then
               if try_validate_keystore "${TMP_SECRET_KS}"; then
                 mv -f "${TMP_SECRET_KS}" "${KEYSTORE_PATH}"
                 KEY_SOURCE="secret:DEBUG_KEYSTORE_BASE64"
@@ -75,14 +85,15 @@ jobs:
               fi
             else
               rm -f "${TMP_SECRET_KS}"
-              echo "::warning::Secret DEBUG_KEYSTORE_BASE64 is not valid base64. Falling back to repo debug.keystore.base64."
+              echo "::warning::Secret DEBUG_KEYSTORE_BASE64 is not valid base64 (${B64_ERR}). Falling back to repo debug.keystore.base64."
             fi
           fi
 
           # 2. Fall back to repo debug.keystore.base64 (same keystore used in passing Build #16).
           if [ -z "${KEY_SOURCE}" ] && [ -f "${GITHUB_WORKSPACE}/debug.keystore.base64" ]; then
             TMP_REPO_KS=$(mktemp)
-            if tr -d '\r\n ' < "${GITHUB_WORKSPACE}/debug.keystore.base64" | base64 -d > "${TMP_REPO_KS}" 2>/dev/null; then
+            B64_ERR=""
+            if B64_ERR=$(tr -d '\r\n ' < "${GITHUB_WORKSPACE}/debug.keystore.base64" | base64 -d 2>&1 > "${TMP_REPO_KS}"); then
               if try_validate_keystore "${TMP_REPO_KS}"; then
                 mv -f "${TMP_REPO_KS}" "${KEYSTORE_PATH}"
                 KEY_SOURCE="repo:debug.keystore.base64"
@@ -92,7 +103,7 @@ jobs:
               fi
             else
               rm -f "${TMP_REPO_KS}"
-              echo "::error::Repo debug.keystore.base64 is not valid base64."
+              echo "::error::Repo debug.keystore.base64 is not valid base64 (${B64_ERR})."
             fi
           fi
 

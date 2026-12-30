@@ -1,5 +1,4 @@
-
-name: Build GL Live APK (Manual Artifact)
+name: Build GL Live APK (Manual Release)
 
 on:
   workflow_dispatch:
@@ -27,56 +26,101 @@ jobs:
           packages: ''
 
       - name: Restore signing key
+        id: keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
-          if [ -z "$KEYSTORE_BASE64" ]; then
+          set -euo pipefail
+          if [ -z "${KEYSTORE_BASE64}" ]; then
             echo "::error::KEYSTORE_BASE64 secret is empty."
             exit 1
           fi
-          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/my-upload-key.jks"
-          test -s "$RUNNER_TEMP/my-upload-key.jks"
-          keytool -list -keystore "$RUNNER_TEMP/my-upload-key.jks" -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          KEYSTORE_PATH="${RUNNER_TEMP}/my-upload-key.jks"
+          printf '%s' "${KEYSTORE_BASE64}" | tr -d '\r\n ' | base64 -d > "${KEYSTORE_PATH}"
+          test -s "${KEYSTORE_PATH}"
+          chmod 600 "${KEYSTORE_PATH}"
+
+          if ! KEYTOOL_OUT=$(LANG=C keytool -list -v -keystore "${KEYSTORE_PATH}" -storepass "${STORE_PASSWORD}" -alias "${KEY_ALIAS}" 2>&1); then
+            echo "${KEYTOOL_OUT}"
+            echo "::error::Failed to read restored keystore with alias '${KEY_ALIAS}'."
+            exit 1
+          fi
+
+          KEY_CERT_SHA256=$(printf '%s\n' "${KEYTOOL_OUT}" | awk -F'SHA256:' '/SHA256:/ {print $2; exit}' | tr -d ' :\r\n' | tr 'A-F' 'a-f')
+          if [ -z "${KEY_CERT_SHA256}" ]; then
+            echo "::error::Could not extract SHA-256 certificate fingerprint from restored keystore."
+            exit 1
+          fi
+
+          echo "Keystore cert SHA-256: ${KEY_CERT_SHA256}"
+          echo "keystore_path=${KEYSTORE_PATH}" >> "${GITHUB_OUTPUT}"
+          echo "cert_sha256=${KEY_CERT_SHA256}" >> "${GITHUB_OUTPUT}"
 
       - name: Build signed Release APK
         env:
+          KEYSTORE_PATH: ${{ steps.keystore.outputs.keystore_path }}
           STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
+          set -euo pipefail
           chmod +x gradlew
           ./gradlew assembleRelease \
             --no-daemon \
             --stacktrace \
-            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/my-upload-key.jks" \
-            -Pandroid.injected.signing.store.password="$STORE_PASSWORD" \
-            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
-            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+            -Pandroid.injected.signing.store.file="${KEYSTORE_PATH}" \
+            -Pandroid.injected.signing.store.password="${STORE_PASSWORD}" \
+            -Pandroid.injected.signing.key.alias="${KEY_ALIAS}" \
+            -Pandroid.injected.signing.key.password="${KEY_PASSWORD}"
 
-      - name: Verify Release APK integrity and signing (Android 14+)
+      - name: Verify Release APK integrity and signing certificate (Android 14+)
+        env:
+          EXPECTED_CERT_SHA256: ${{ steps.keystore.outputs.cert_sha256 }}
         run: |
+          set -euo pipefail
           APK_SRC=$(ls -1 app/build/outputs/apk/release/*.apk 2>/dev/null | head -n1 || true)
-          if [ -z "$APK_SRC" ] || [ ! -s "$APK_SRC" ]; then
+          if [ -z "${APK_SRC}" ] || [ ! -s "${APK_SRC}" ]; then
             echo "::error::No release APK found."
             exit 1
           fi
-          case "$APK_SRC" in
+          case "${APK_SRC}" in
             *-unsigned.apk)
-              echo "::error::Release APK is unsigned: $APK_SRC"
+              echo "::error::Release APK is unsigned: ${APK_SRC}"
               exit 1
               ;;
           esac
-          unzip -tq "$APK_SRC"
+
+          unzip -tq "${APK_SRC}"
+
           SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
-          BT=$(ls -1 "$SDK_DIR/build-tools" 2>/dev/null | sort -V | tail -n1 || true)
-          if [ -n "$BT" ]; then
-            "$SDK_DIR/build-tools/$BT/zipalign" -c 4 "$APK_SRC"
-            "$SDK_DIR/build-tools/$BT/apksigner" verify --verbose --min-sdk-version 24 --print-certs "$APK_SRC"
-            "$SDK_DIR/build-tools/$BT/aapt2" dump badging "$APK_SRC" | head -n 20
+          BT=$(ls -1 "${SDK_DIR}/build-tools" 2>/dev/null | sort -V | tail -n1 || true)
+          if [ -z "${BT}" ]; then
+            echo "::error::Android build-tools not found under '${SDK_DIR}'."
+            exit 1
           fi
-          sha256sum "$APK_SRC"
+
+          "${SDK_DIR}/build-tools/${BT}/zipalign" -c 4 "${APK_SRC}"
+
+          APKSIGNER_OUT=$("${SDK_DIR}/build-tools/${BT}/apksigner" verify --verbose --min-sdk-version 24 --print-certs "${APK_SRC}" 2>&1)
+          echo "${APKSIGNER_OUT}"
+
+          APK_CERT_SHA256=$(printf '%s\n' "${APKSIGNER_OUT}" | awk -F'SHA-256 digest:' '/certificate SHA-256 digest:/ {print $2; exit}' | tr -d ' :\r\n' | tr 'A-F' 'a-f')
+          if [ -z "${APK_CERT_SHA256}" ]; then
+            echo "::error::Could not extract signing certificate SHA-256 from Release APK."
+            exit 1
+          fi
+
+          echo "Expected keystore cert SHA-256: ${EXPECTED_CERT_SHA256}"
+          echo "Actual APK cert SHA-256:        ${APK_CERT_SHA256}"
+          if [ "${APK_CERT_SHA256}" != "${EXPECTED_CERT_SHA256}" ]; then
+            echo "::error::APK signing certificate does not match the restored keystore."
+            exit 1
+          fi
+
+          "${SDK_DIR}/build-tools/${BT}/aapt2" dump badging "${APK_SRC}" | head -n 20
+          sha256sum "${APK_SRC}"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -87,4 +131,4 @@ jobs:
 
       - name: Remove signing key
         if: always()
-        run: rm -f "$RUNNER_TEMP/my-upload-key.jks"
+        run: rm -f "${RUNNER_TEMP}/my-upload-key.jks"

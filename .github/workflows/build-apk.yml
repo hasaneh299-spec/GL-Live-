@@ -1,4 +1,4 @@
-name: Build Glspor APK
+name: Build GL Live APK
 
 on:
   workflow_dispatch:
@@ -89,7 +89,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: glspor-debug-apk
+          name: gl-live-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Publish GitHub Release

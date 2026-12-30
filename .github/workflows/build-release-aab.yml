@@ -1,4 +1,4 @@
-name: Build Glspor APK (Manual Artifact)
+name: Build GL Live APK (Manual Artifact)
 
 on:
   workflow_dispatch:
@@ -29,5 +29,5 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Glspor-APK
+          name: GL-Live-APK
           path: app/build/outputs/apk/debug/app-debug.apk

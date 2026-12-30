@@ -54,7 +54,8 @@ object AppUpdateChecker {
     private const val KEY_CACHED_JSON = "cached_release_json"
     private const val KEY_CACHED_REPO = "cached_release_repo"
 
-    const val DEFAULT_GITHUB_REPO = "hasaneh299-spec/Glspor"
+    const val DEFAULT_GITHUB_REPO = "hasaneh299-spec/GL-Live"
+    private const val LEGACY_GITHUB_REPO = "hasaneh299-spec/Glspor"
     private const val AUTO_CHECK_COOLDOWN_MS = 3 * 60 * 1000L // 3 minutes
     private const val INSTALL_CLOCK_BUFFER_MS = 90 * 1000L // 90s tolerance for CI/device clock skew
 
@@ -101,6 +102,16 @@ object AppUpdateChecker {
     fun getSavedRepo(context: Context): String {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val saved = prefs.getString(KEY_GITHUB_REPO, DEFAULT_GITHUB_REPO)?.trim()
+        if (saved.equals(LEGACY_GITHUB_REPO, ignoreCase = true)) {
+            prefs.edit()
+                .putString(KEY_GITHUB_REPO, DEFAULT_GITHUB_REPO)
+                .remove(KEY_LAST_ETAG)
+                .remove(KEY_CACHED_JSON)
+                .remove(KEY_CACHED_REPO)
+                .remove(KEY_SKIPPED_BUILD)
+                .apply()
+            return DEFAULT_GITHUB_REPO
+        }
         return if (!saved.isNullOrBlank() && repoRegex.matches(saved)) saved else DEFAULT_GITHUB_REPO
     }
 

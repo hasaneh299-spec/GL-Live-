@@ -77,6 +77,25 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace
 
+      - name: Verify APK integrity and signing (Android 14+)
+        id: verify_apk
+        run: |
+          APK_SRC="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK_SRC"
+          unzip -tq "$APK_SRC"
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          BT=$(ls -1 "$SDK_DIR/build-tools" 2>/dev/null | sort -V | tail -n1 || true)
+          if [ -n "$BT" ]; then
+            "$SDK_DIR/build-tools/$BT/zipalign" -c 4 "$APK_SRC"
+            "$SDK_DIR/build-tools/$BT/apksigner" verify --verbose --min-sdk-version 24 --print-certs "$APK_SRC"
+            "$SDK_DIR/build-tools/$BT/aapt2" dump badging "$APK_SRC" | head -n 20
+          else
+            echo "::warning::Android build-tools directory not found; skipped apksigner/zipalign check."
+          fi
+          APK_SHA256=$(sha256sum "$APK_SRC" | awk '{print $1}')
+          echo "APK SHA-256: $APK_SHA256"
+          echo "apk_sha256=${APK_SHA256}" >> "$GITHUB_OUTPUT"
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
@@ -87,6 +106,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           KEY_SHA_SHORT: ${{ steps.keystore.outputs.sha256_short }}
+          APK_SHA256: ${{ steps.verify_apk.outputs.apk_sha256 }}
         run: |
           VERSION_NAME=$(grep -oE 'versionName\s*=\s*"[^"]+"' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)"/\1/')
           VERSION_NAME="${VERSION_NAME:-1.8}"
@@ -110,6 +130,9 @@ jobs:
             echo "- حجم الملف: ${APK_SIZE}"
             echo "- رمز التحديث: \`${SHORT_SHA}\`"
             echo "- بصمة التوقيع الثابتة: \`${KEY_SHA_SHORT}...\`"
+            if [ -n "$APK_SHA256" ]; then
+              echo "- SHA-256: \`${APK_SHA256}\`"
+            fi
             echo "- وقت البناء: ${UTC_NOW}"
             echo ""
             echo "> ملاحظة: إذا ظهرت رسالة «تتعارض الحزمة مع حزمة حالية» عند التثبيت من نسخة قديمة، احذف النسخة القديمة **مرة واحدة فقط** ثم ثبّت هذا الملف، وبعدها ستعمل كل التحديثات القادمة مباشرة دون حذف."

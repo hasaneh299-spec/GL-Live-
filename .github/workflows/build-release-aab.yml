@@ -29,9 +29,16 @@ jobs:
       - name: Restore signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
-          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/my-upload-key.jks"
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::KEYSTORE_BASE64 secret is empty."
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/my-upload-key.jks"
           test -s "$RUNNER_TEMP/my-upload-key.jks"
+          keytool -list -keystore "$RUNNER_TEMP/my-upload-key.jks" -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
 
       - name: Build signed Release APK
         env:
@@ -42,10 +49,34 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease \
             --no-daemon \
+            --stacktrace \
             -Pandroid.injected.signing.store.file="$RUNNER_TEMP/my-upload-key.jks" \
             -Pandroid.injected.signing.store.password="$STORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+
+      - name: Verify Release APK integrity and signing (Android 14+)
+        run: |
+          APK_SRC=$(ls -1 app/build/outputs/apk/release/*.apk 2>/dev/null | head -n1 || true)
+          if [ -z "$APK_SRC" ] || [ ! -s "$APK_SRC" ]; then
+            echo "::error::No release APK found."
+            exit 1
+          fi
+          case "$APK_SRC" in
+            *-unsigned.apk)
+              echo "::error::Release APK is unsigned: $APK_SRC"
+              exit 1
+              ;;
+          esac
+          unzip -tq "$APK_SRC"
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          BT=$(ls -1 "$SDK_DIR/build-tools" 2>/dev/null | sort -V | tail -n1 || true)
+          if [ -n "$BT" ]; then
+            "$SDK_DIR/build-tools/$BT/zipalign" -c 4 "$APK_SRC"
+            "$SDK_DIR/build-tools/$BT/apksigner" verify --verbose --min-sdk-version 24 --print-certs "$APK_SRC"
+            "$SDK_DIR/build-tools/$BT/aapt2" dump badging "$APK_SRC" | head -n 20
+          fi
+          sha256sum "$APK_SRC"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

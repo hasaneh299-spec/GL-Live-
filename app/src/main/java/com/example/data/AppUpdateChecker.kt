@@ -467,7 +467,13 @@ object AppUpdateChecker {
             val safeName = update.apkFileName
                 .replace(Regex("[^A-Za-z0-9._-]"), "_")
                 .ifBlank { "GL-Live-update.apk" }
-                .let { if (it.endsWith(".apk", true)) it else "$it.apk" }
+                .let { base ->
+                    if (base.endsWith(".apk", ignoreCase = true)) {
+                        base.dropLast(4) + ".apk"
+                    } else {
+                        "$base.apk"
+                    }
+                }
 
             val request = DownloadManager.Request(Uri.parse(update.downloadUrl)).apply {
                 setTitle(update.releaseTitle.ifBlank { "GL Live v${update.latestVersion}" })

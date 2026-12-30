@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DataSaverOn
 import androidx.compose.material.icons.rounded.Edit
@@ -62,6 +68,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -70,6 +77,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.AppLanguage
 import com.example.data.AppStrings
+import com.example.data.AppUpdateChecker
 import com.example.data.Match
 import com.example.data.MatchStatus
 import com.example.data.SortMatchesMode
@@ -115,6 +123,39 @@ fun MoreScreen(
     var showSortDialog by remember { mutableStateOf(false) }
     var showFontDialog by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val activeRepo = remember(showUpdateDialog) { AppUpdateChecker.getSavedRepo(context) }
+    val downloadUrl = "https://github.com/$activeRepo/releases/latest"
+    val isAr = settings.language == AppLanguage.AR
+    val shareApp: () -> Unit = {
+        val shareText = if (isAr) {
+            "حمّل تطبيق ${strings.appName} لمتابعة نتائج المباريات مباشرة:\n$downloadUrl"
+        } else {
+            "Download ${strings.appName} for live football scores:\n$downloadUrl"
+        }
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, strings.appName)
+            putExtra(Intent.EXTRA_TEXT, shareText)
+        }
+        runCatching {
+            context.startActivity(
+                Intent.createChooser(
+                    intent,
+                    if (isAr) "مشاركة التطبيق" else "Share App"
+                )
+            )
+        }
+    }
+    val copyDownloadLink: () -> Unit = {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboard?.setPrimaryClip(ClipData.newPlainText(strings.appName, downloadUrl))
+        Toast.makeText(
+            context,
+            if (isAr) "تم نسخ رابط تحميل التطبيق" else "App download link copied",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
     val unreadCount = settings.alertInbox.count { !it.isRead }
 
     Box(
@@ -380,11 +421,20 @@ fun MoreScreen(
             item {
                 SettingsRowCard(
                     icon = Icons.Rounded.SystemUpdate,
-                    title = if (settings.language == AppLanguage.AR) "تحديث التطبيق" else "App Updates",
+                    title = if (isAr) "تحديث التطبيق" else "App Updates",
                     subtitle = "v${BuildConfig.VERSION_NAME}",
                     badgeColor = TealPrimary,
                     onClick = { showUpdateDialog = true },
                     tag = "more_check_update_row"
+                )
+            }
+            item {
+                SettingsRowCard(
+                    icon = Icons.Rounded.Share,
+                    title = if (isAr) "مشاركة التطبيق" else "Share App",
+                    subtitle = if (isAr) "رابط التحميل" else "Download link",
+                    onClick = shareApp,
+                    tag = "more_share_app_row"
                 )
             }
             item {
@@ -403,7 +453,7 @@ fun MoreScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             BalaShootLogo(size = 44.dp)
                             Column(modifier = Modifier.weight(1f)) {
@@ -418,6 +468,20 @@ fun MoreScreen(
                                     color = Color.White.copy(alpha = 0.85f),
                                     style = MaterialTheme.typography.labelSmall,
                                     letterSpacing = 0.5.sp
+                                )
+                            }
+                            IconButton(
+                                onClick = shareApp,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.16f))
+                                    .testTag("brand_card_share_app_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Share,
+                                    contentDescription = if (isAr) "مشاركة التطبيق" else "Share App",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                             Box(
@@ -452,6 +516,35 @@ fun MoreScreen(
                             BrandStatBadge(
                                 value = settings.favoriteTeamIds.size.toString(),
                                 label = strings.favorites,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.White.copy(alpha = 0.14f))
+                                .clickable(onClick = copyDownloadLink)
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .testTag("brand_card_copy_link_button"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ContentCopy,
+                                contentDescription = if (isAr) "نسخ رابط تحميل التطبيق" else "Copy download link",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "github.com/$activeRepo/releases/latest",
+                                color = Color.White.copy(alpha = 0.92f),
+                                fontFamily = DisplayLatinFontFamily,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
                         }

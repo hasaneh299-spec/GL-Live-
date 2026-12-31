@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SportsSoccer
 import androidx.compose.material.icons.rounded.Stadium
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -119,6 +120,8 @@ import com.example.ui.components.PreMatchSummaryCard
 import com.example.ui.components.ShareCardStyle
 import com.example.ui.components.SubPlayerRow
 import com.example.ui.components.TeamCrest
+import com.example.data.MatchAlertPrefs
+import com.example.ui.components.MatchAlertSettingsDialog
 import com.example.ui.components.safeAddMatchToCalendar
 import com.example.ui.components.shareMatchCardImage
 import com.example.ui.theme.DisplayLatinFontFamily
@@ -147,7 +150,8 @@ fun MatchDetailScreen(
     onSavePrediction: (Int, Int) -> Unit = { _, _ -> },
     onLoadStandings: () -> Unit = {},
     onLoadSummary: () -> Unit = {},
-    onForceRefreshSummary: () -> Unit = {}
+    onForceRefreshSummary: () -> Unit = {},
+    onUpdateMatchAlertPrefs: (Match, MatchAlertPrefs) -> Unit = { _, _ -> }
 ) {
     BackHandler(onBack = onBack)
     LaunchedEffect(match.leagueId) { onLoadStandings() }
@@ -159,6 +163,12 @@ fun MatchDetailScreen(
     val home = SportsRepository.teamById(match.homeTeamId)
     val away = SportsRepository.teamById(match.awayTeamId)
     val isAlerted = settings.alertedMatchIds.contains(match.id)
+    val currentMatchAlertPrefs = settings.matchAlertPrefs[match.id] ?: MatchAlertPrefs(
+        kickoff15m = settings.kickoffAlerts,
+        goals = settings.goalAlerts,
+        redCards = settings.redCardAlerts,
+        fullTime = settings.kickoffAlerts
+    )
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var lineupViewScope by remember { mutableIntStateOf(1) } // 1 = Home, 2 = Away
@@ -167,6 +177,7 @@ fun MatchDetailScreen(
     var selectedScorerPlayer by remember { mutableStateOf<Pair<LiveRosterPlayer, String>?>(null) }
     var selectedPitchNode by remember { mutableStateOf<Pair<PitchPlayerNode, Boolean>?>(null) }
     var showShareSheet by remember { mutableStateOf(false) }
+    var showAlertPrefsDialog by remember { mutableStateOf(false) }
 
     val rawEvents = matchSummary?.events?.takeIf { it.isNotEmpty() } ?: match.events
     val effectiveEvents = remember(rawEvents) {
@@ -269,11 +280,24 @@ fun MatchDetailScreen(
                             )
                         }
                     }
-                    IconButton(onClick = { onToggleAlert(match) }) {
+                    IconButton(
+                        onClick = { onToggleAlert(match) },
+                        modifier = Modifier.testTag("match_alert_bell_button")
+                    ) {
                         Icon(
                             imageVector = if (isAlerted) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsNone,
                             contentDescription = strings.notifications,
                             tint = if (isAlerted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    IconButton(
+                        onClick = { showAlertPrefsDialog = true },
+                        modifier = Modifier.testTag("match_alert_settings_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = if (lang == AppLanguage.AR) "تخصيص تنبيهات المباراة" else "Customize match alerts",
+                            tint = if (settings.matchAlertPrefs.containsKey(match.id)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     IconButton(
@@ -1334,6 +1358,19 @@ fun MatchDetailScreen(
             leagueSlug = league.espnSlug,
             onDismiss = { selectedPitchNode = null },
             onOpenFullProfile = onPlayerClick
+        )
+    }
+
+    if (showAlertPrefsDialog) {
+        MatchAlertSettingsDialog(
+            matchTitle = "${home.displayShortName(lang)} × ${away.displayShortName(lang)}",
+            initialPrefs = currentMatchAlertPrefs,
+            language = lang,
+            onDismiss = { showAlertPrefsDialog = false },
+            onSave = { prefs ->
+                onUpdateMatchAlertPrefs(match, prefs)
+                showAlertPrefsDialog = false
+            }
         )
     }
 }

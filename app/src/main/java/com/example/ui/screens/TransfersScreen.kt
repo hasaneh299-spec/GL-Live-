@@ -53,6 +53,7 @@ import com.example.data.AppLanguage
 import com.example.data.AppStrings
 import com.example.data.NewsArticle
 import com.example.data.SportsRepository
+import com.example.data.TransferItem
 import com.example.data.UserSettings
 import com.example.ui.components.TeamCrest
 import com.example.ui.components.TopBackHeader
@@ -65,6 +66,7 @@ fun TransfersScreen(
     settings: UserSettings,
     strings: AppStrings,
     newsArticles: List<NewsArticle> = emptyList(),
+    transfers: List<TransferItem> = SportsRepository.transfers,
     onBack: () -> Unit,
     onTeamClick: (String) -> Unit,
     onArticleClick: (NewsArticle) -> Unit = {}
@@ -75,8 +77,8 @@ fun TransfersScreen(
     var filter by remember { mutableStateOf("all") }
     var searchQuery by remember { mutableStateOf("") }
 
-    val confirmedCount = remember { SportsRepository.transfers.count { it.isConfirmed } }
-    val rumorCount = remember { SportsRepository.transfers.count { !it.isConfirmed } }
+    val confirmedCount = remember(transfers) { transfers.count { it.isConfirmed } }
+    val rumorCount = remember(transfers) { transfers.count { !it.isConfirmed } }
     val transferNews = remember(newsArticles, searchQuery) {
         val q = searchQuery.trim().lowercase()
         newsArticles.filter {
@@ -90,9 +92,9 @@ fun TransfersScreen(
         }.take(6)
     }
 
-    val items = remember(filter, searchQuery) {
+    val items = remember(transfers, filter, searchQuery) {
         val q = searchQuery.trim().lowercase()
-        SportsRepository.transfers.filter { tr ->
+        transfers.filter { tr ->
             val fOk = when (filter) {
                 "confirmed" -> tr.isConfirmed
                 "rumors" -> !tr.isConfirmed

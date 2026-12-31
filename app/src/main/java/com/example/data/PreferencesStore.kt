@@ -43,6 +43,7 @@ class PreferencesStore(private val context: Context) {
         val DATA_SAVER_MODE = booleanPreferencesKey("data_saver_mode")
         val FAVORITES_ONLY_ALERTS = booleanPreferencesKey("favorites_only_alerts")
         val ENGLISH_SHORT_TEAM_NAMES = booleanPreferencesKey("english_short_team_names")
+        val MATCH_ALERT_PREFS_RAW = stringSetPreferencesKey("match_alert_prefs_raw")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { prefs ->
@@ -84,6 +85,13 @@ class PreferencesStore(private val context: Context) {
             favoriteLeagueIds = prefs[Keys.FAV_LEAGUES] ?: setOf("laliga", "epl", "spl", "ucl", "seriea", "bundes", "primeira"),
             hiddenLeagueIds = prefs[Keys.HIDDEN_LEAGUES] ?: emptySet(),
             alertedMatchIds = prefs[Keys.ALERTED_MATCHES] ?: emptySet(),
+            matchAlertPrefs = prefs[Keys.MATCH_ALERT_PREFS_RAW].orEmpty().mapNotNull { entry ->
+                val sep = entry.lastIndexOf(':')
+                if (sep <= 0 || sep >= entry.length - 1) return@mapNotNull null
+                val matchId = entry.substring(0, sep)
+                val decoded = MatchAlertPrefs.decodeCompact(entry.substring(sep + 1)) ?: return@mapNotNull null
+                matchId to decoded
+            }.toMap(),
             alertedPlayerIds = prefs[Keys.ALERTED_PLAYERS] ?: setOf("p_vini"),
             predictions = predictions,
             alertInbox = inbox,
@@ -174,6 +182,24 @@ class PreferencesStore(private val context: Context) {
             val current = (prefs[Keys.ALERTED_MATCHES] ?: emptySet()).toMutableSet()
             if (!current.add(matchId)) current.remove(matchId)
             prefs[Keys.ALERTED_MATCHES] = current
+        }
+    }
+
+    suspend fun setMatchAlertPrefs(matchId: String, alertPrefs: MatchAlertPrefs) {
+        context.dataStore.edit { prefs ->
+            val updatedMap = prefs[Keys.MATCH_ALERT_PREFS_RAW].orEmpty()
+                .filterNot { it.startsWith("$matchId:") }
+                .toMutableSet()
+            updatedMap.add("$matchId:${alertPrefs.encodeCompact()}")
+            prefs[Keys.MATCH_ALERT_PREFS_RAW] = updatedMap
+
+            val alerted = (prefs[Keys.ALERTED_MATCHES] ?: emptySet()).toMutableSet()
+            if (alertPrefs.hasAnyEnabled) {
+                alerted.add(matchId)
+            } else {
+                alerted.remove(matchId)
+            }
+            prefs[Keys.ALERTED_MATCHES] = alerted
         }
     }
 

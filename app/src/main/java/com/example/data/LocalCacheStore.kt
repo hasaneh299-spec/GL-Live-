@@ -14,6 +14,7 @@ data class OfflineSnapshot(
     val standings: Map<String, List<StandingRow>> = emptyMap(),
     val leaders: Map<String, LeagueLeadersData> = emptyMap(),
     val news: List<NewsArticle> = emptyList(),
+    val transfers: List<TransferItem> = emptyList(),
     val newsLanguageCode: String? = null,
     val lastUpdatedLabel: String? = null
 )
@@ -213,11 +214,34 @@ class LocalCacheStore(private val context: Context) {
                 )
             }
 
+            // 6. Transfers
+            val transfers = mutableListOf<TransferItem>()
+            val trArr = root.optJSONArray("transfers") ?: JSONArray()
+            for (i in 0 until trArr.length()) {
+                val obj = trArr.optJSONObject(i) ?: continue
+                val id = obj.optString("id")
+                if (id.isBlank()) continue
+                transfers.add(
+                    TransferItem(
+                        id = id,
+                        playerNameAr = obj.optString("playerNameAr"),
+                        playerNameEn = obj.optString("playerNameEn"),
+                        fromTeamId = obj.optString("fromTeamId"),
+                        toTeamId = obj.optString("toTeamId"),
+                        fee = obj.optString("fee"),
+                        dateLabel = obj.optString("dateLabel"),
+                        isConfirmed = obj.optBoolean("isConfirmed", false),
+                        contractUntil = obj.optString("contractUntil")
+                    )
+                )
+            }
+
             OfflineSnapshot(
                 matches = matches,
                 standings = standings,
                 leaders = leaders,
                 news = news,
+                transfers = transfers,
                 newsLanguageCode = root.optString("newsLanguageCode").ifBlank { null },
                 lastUpdatedLabel = root.optString("lastUpdatedLabel").ifBlank { null }
             )
@@ -230,7 +254,8 @@ class LocalCacheStore(private val context: Context) {
         leaders: Map<String, LeagueLeadersData>,
         news: List<NewsArticle>,
         newsLanguageCode: String?,
-        lastUpdatedLabel: String?
+        lastUpdatedLabel: String?,
+        transfers: List<TransferItem> = emptyList()
     ) = withContext(Dispatchers.IO) {
         runCatching {
             val root = JSONObject()
@@ -351,6 +376,24 @@ class LocalCacheStore(private val context: Context) {
             }
             root.put("news", nArr)
 
+            val trArr = JSONArray()
+            transfers.take(40).forEach { tr ->
+                trArr.put(
+                    JSONObject().apply {
+                        put("id", tr.id)
+                        put("playerNameAr", tr.playerNameAr)
+                        put("playerNameEn", tr.playerNameEn)
+                        put("fromTeamId", tr.fromTeamId)
+                        put("toTeamId", tr.toTeamId)
+                        put("fee", tr.fee)
+                        put("dateLabel", tr.dateLabel)
+                        put("isConfirmed", tr.isConfirmed)
+                        put("contractUntil", tr.contractUntil)
+                    }
+                )
+            }
+            root.put("transfers", trArr)
+
             cacheFile.writeText(root.toString())
         }
     }
@@ -401,7 +444,8 @@ class LocalCacheStore(private val context: Context) {
                 leaders = existing?.leaders.orEmpty(),
                 news = existing?.news.orEmpty(),
                 newsLanguageCode = existing?.newsLanguageCode,
-                lastUpdatedLabel = lastUpdatedLabel
+                lastUpdatedLabel = lastUpdatedLabel,
+                transfers = existing?.transfers.orEmpty()
             )
         }
     }

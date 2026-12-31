@@ -468,6 +468,41 @@ data class AlertNotification(
     fun displayBody(lang: AppLanguage) = if (lang == AppLanguage.AR) bodyAr else bodyEn
 }
 
+data class MatchAlertPrefs(
+    val kickoff15m: Boolean = true,
+    val goals: Boolean = true,
+    val redCards: Boolean = true,
+    val fullTime: Boolean = true
+) {
+    val hasAnyEnabled: Boolean
+        get() = kickoff15m || goals || redCards || fullTime
+
+    fun encodeCompact(): String = listOf(
+        if (kickoff15m) "1" else "0",
+        if (goals) "1" else "0",
+        if (redCards) "1" else "0",
+        if (fullTime) "1" else "0"
+    ).joinToString(",")
+
+    companion object {
+        fun decodeCompact(raw: String): MatchAlertPrefs? {
+            val parts = raw.split(",")
+            if (parts.size != 4) return null
+            fun parseBit(s: String): Boolean? = when (s) {
+                "1" -> true
+                "0" -> false
+                else -> null
+            }
+            return MatchAlertPrefs(
+                kickoff15m = parseBit(parts[0]) ?: return null,
+                goals = parseBit(parts[1]) ?: return null,
+                redCards = parseBit(parts[2]) ?: return null,
+                fullTime = parseBit(parts[3]) ?: return null
+            )
+        }
+    }
+}
+
 data class UserSettings(
     val language: AppLanguage = AppLanguage.AR,
     val darkMode: Boolean = false,
@@ -487,6 +522,7 @@ data class UserSettings(
     val favoriteLeagueIds: Set<String> = setOf("laliga", "epl", "spl", "ucl", "seriea", "bundes", "primeira"),
     val hiddenLeagueIds: Set<String> = emptySet(),
     val alertedMatchIds: Set<String> = emptySet(),
+    val matchAlertPrefs: Map<String, MatchAlertPrefs> = emptyMap(),
     val alertedPlayerIds: Set<String> = setOf("p_vini"),
     val predictions: Map<String, MatchPrediction> = emptyMap(),
     val alertInbox: List<AlertNotification> = emptyList(),

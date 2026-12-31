@@ -34,6 +34,7 @@
 -keep class com.google.android.gms.ads.** { *; }
 -keep class com.google.android.gms.internal.ads.** { *; }
 -dontwarn com.google.android.gms.ads.**
+-dontwarn com.google.android.gms.ads.identifier.**
 
 # WorkManager Workers & Initialization
 -keep class * extends androidx.work.ListenableWorker { *; }

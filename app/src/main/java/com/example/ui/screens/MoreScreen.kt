@@ -29,12 +29,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccessTime
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DataSaverOn
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Language
@@ -84,8 +87,10 @@ import com.example.data.SortMatchesMode
 import com.example.data.SportsRepository
 import com.example.data.UserSettings
 import com.example.BuildConfig
+import com.example.ui.components.AboutAppDialog
 import com.example.ui.components.AppUpdateSettingsDialog
 import com.example.ui.components.BalaShootLogo
+import com.example.ui.components.PrivacyPolicyDialog
 import com.example.ui.components.TeamCrest
 import com.example.ui.theme.DisplayLatinFontFamily
 import com.example.ui.theme.GoldStar
@@ -123,6 +128,8 @@ fun MoreScreen(
     var showSortDialog by remember { mutableStateOf(false) }
     var showFontDialog by remember { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
+    var showAboutDialog by remember { mutableStateOf(false) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val activeRepo = remember(showUpdateDialog) { AppUpdateChecker.getSavedRepo(context) }
     val downloadUrl = "https://github.com/$activeRepo/releases/latest"
@@ -438,6 +445,31 @@ fun MoreScreen(
                 )
             }
             item {
+                SettingsRowCard(
+                    icon = Icons.Rounded.BugReport,
+                    title = if (isAr) "الإبلاغ عن مشكلة أو اقتراح" else "Feedback / Report Issue",
+                    onClick = { AppUpdateChecker.openDownload(context, "https://github.com/$activeRepo/issues") },
+                    tag = "more_feedback_row"
+                )
+            }
+            item {
+                SettingsRowCard(
+                    icon = Icons.Rounded.PrivacyTip,
+                    title = if (isAr) "سياسة الخصوصية" else "Privacy Policy",
+                    onClick = { showPrivacyDialog = true },
+                    tag = "more_privacy_policy_row"
+                )
+            }
+            item {
+                SettingsRowCard(
+                    icon = Icons.Rounded.Info,
+                    title = if (isAr) "حول التطبيق" else "About App",
+                    subtitle = "v${BuildConfig.VERSION_NAME}",
+                    onClick = { showAboutDialog = true },
+                    tag = "more_about_app_row"
+                )
+            }
+            item {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -628,8 +660,25 @@ fun MoreScreen(
     }
     if (showUpdateDialog) {
         AppUpdateSettingsDialog(
-            isAr = settings.language == AppLanguage.AR,
+            isAr = isAr,
             onDismiss = { showUpdateDialog = false }
+        )
+    }
+    if (showAboutDialog) {
+        AboutAppDialog(
+            appName = strings.appName,
+            createdBy = strings.createdBy,
+            repoSlug = activeRepo,
+            isAr = isAr,
+            onShareApp = shareApp,
+            onDismiss = { showAboutDialog = false }
+        )
+    }
+    if (showPrivacyDialog) {
+        PrivacyPolicyDialog(
+            appName = strings.appName,
+            isAr = isAr,
+            onDismiss = { showPrivacyDialog = false }
         )
     }
 }

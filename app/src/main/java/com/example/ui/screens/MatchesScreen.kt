@@ -141,7 +141,17 @@ fun MatchesScreen(
         Triple(liveCount, upcomingCount, finishedCount)
     }
 
-    val dayMatches = remember(uiState.matches, uiState.selectedDayOffset, uiState.matchFilter, uiState.selectedLeagueFilterId, uiState.matchSearchQuery, settings.favoriteTeamIds, settings.sortMode, lang) {
+    val favoritesCount = remember(uiState.matches, uiState.selectedDayOffset, settings.favoriteTeamIds, settings.alertedMatchIds) {
+        uiState.matches.count { m ->
+            m.dayOffset == uiState.selectedDayOffset && (
+                settings.favoriteTeamIds.contains(m.homeTeamId) ||
+                    settings.favoriteTeamIds.contains(m.awayTeamId) ||
+                    settings.alertedMatchIds.contains(m.id)
+                )
+        }
+    }
+
+    val dayMatches = remember(uiState.matches, uiState.selectedDayOffset, uiState.matchFilter, uiState.selectedLeagueFilterId, uiState.matchSearchQuery, settings.favoriteTeamIds, settings.alertedMatchIds, settings.sortMode, lang) {
         uiState.matches
             .filter { m ->
                 val dayOk = if (uiState.matchFilter == MatchFilterMode.LIVE) true else m.dayOffset == uiState.selectedDayOffset
@@ -151,7 +161,9 @@ fun MatchesScreen(
                     MatchFilterMode.LIVE -> m.status == MatchStatus.LIVE || m.status == MatchStatus.HALFTIME
                     MatchFilterMode.UPCOMING -> m.status == MatchStatus.UPCOMING
                     MatchFilterMode.FINISHED -> m.status == MatchStatus.FINISHED
-                    MatchFilterMode.FAVORITES -> settings.favoriteTeamIds.contains(m.homeTeamId) || settings.favoriteTeamIds.contains(m.awayTeamId)
+                    MatchFilterMode.FAVORITES -> settings.favoriteTeamIds.contains(m.homeTeamId) ||
+                        settings.favoriteTeamIds.contains(m.awayTeamId) ||
+                        settings.alertedMatchIds.contains(m.id)
                 }
                 val queryOk = if (uiState.matchSearchQuery.isBlank()) true else {
                     val h = SportsRepository.teamById(m.homeTeamId)
@@ -280,17 +292,31 @@ fun MatchesScreen(
                 listOf(
                     MatchFilterMode.ALL to strings.all,
                     MatchFilterMode.LIVE to if (summaryCounts.first > 0) "${strings.live} (${summaryCounts.first})" else strings.live,
+                    MatchFilterMode.FAVORITES to if (favoritesCount > 0) "${strings.favoritesOnly} ($favoritesCount)" else strings.favoritesOnly,
                     MatchFilterMode.UPCOMING to if (summaryCounts.second > 0) "${strings.upcoming} (${summaryCounts.second})" else strings.upcoming,
-                    MatchFilterMode.FINISHED to if (summaryCounts.third > 0) "${strings.finished} (${summaryCounts.third})" else strings.finished,
-                    MatchFilterMode.FAVORITES to strings.favoritesOnly
+                    MatchFilterMode.FINISHED to if (summaryCounts.third > 0) "${strings.finished} (${summaryCounts.third})" else strings.finished
                 ).forEach { (mode, label) ->
+                    val isSelected = uiState.matchFilter == mode
                     FilterChip(
-                        selected = uiState.matchFilter == mode,
+                        selected = isSelected,
                         onClick = { onSelectFilter(mode) },
                         label = { Text(label, fontWeight = FontWeight.SemiBold, fontSize = 12.sp) },
-                        leadingIcon = if (mode == MatchFilterMode.LIVE && hasLiveMatches) {
-                            { AnimatedLivePulseDot(size = 7.dp, color = if (uiState.matchFilter == mode) Color.White else LiveCoral) }
-                        } else null,
+                        leadingIcon = when {
+                            mode == MatchFilterMode.LIVE && hasLiveMatches -> {
+                                { AnimatedLivePulseDot(size = 7.dp, color = if (isSelected) Color.White else LiveCoral) }
+                            }
+                            mode == MatchFilterMode.FAVORITES -> {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Star,
+                                        contentDescription = null,
+                                        tint = if (isSelected) Color.White else Color(0xFFF5A623),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
+                            else -> null
+                        },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = if (mode == MatchFilterMode.LIVE) LiveCoral else MaterialTheme.colorScheme.primary,
                             selectedLabelColor = Color.White
@@ -684,6 +710,47 @@ fun MatchesScreen(
                     contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    // Offline status banner displaying last saved cache timestamp
+                    if (uiState.isOffline) {
+                        item(key = "offline_banner") {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("matches_offline_banner")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CloudOff,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    val updatedSuffix = uiState.lastUpdatedLabel?.let { lbl ->
+                                        if (lang == AppLanguage.AR) " • آخر تحديث $lbl" else " • Updated $lbl"
+                                    }.orEmpty()
+                                    Text(
+                                        text = if (lang == AppLanguage.AR) {
+                                            "وضع عدم الاتصال — عرض آخر بيانات محفوظة$updatedSuffix"
+                                        } else {
+                                            "Offline mode — showing saved data$updatedSuffix"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     // League Quick-Jump Crest Strip
                     if (availableLeagues.size > 1) {
                         item(key = "league_quick_filter") {
@@ -850,6 +917,47 @@ fun MatchesScreen(
                                                 modifier = Modifier.testTag("matches_retry_button")
                                             ) {
                                                 Text(if (lang == AppLanguage.AR) "إعادة المحاولة" else "Retry")
+                                            }
+                                        }
+                                    }
+                                }
+                                uiState.matchFilter == MatchFilterMode.FAVORITES -> {
+                                    Surface(
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = MaterialTheme.colorScheme.surface,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 12.dp)
+                                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(24.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Star,
+                                                contentDescription = null,
+                                                tint = Color(0xFFF5A623),
+                                                modifier = Modifier.size(32.dp)
+                                            )
+                                            Text(
+                                                text = if (lang == AppLanguage.AR) "لا توجد مباريات لفرقك المفضلة اليوم" else "No favorite matches today",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                textAlign = TextAlign.Center
+                                            )
+                                            Text(
+                                                text = if (lang == AppLanguage.AR) "فعّل جرس أي مباراة أو أضف فريقاً للمفضلة لعرضها هنا بسرعة" else "Alert any match or add a favorite club to see it here",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                textAlign = TextAlign.Center
+                                            )
+                                            androidx.compose.material3.Button(
+                                                onClick = { onSelectFilter(MatchFilterMode.ALL) },
+                                                modifier = Modifier.testTag("favorites_empty_show_all_button")
+                                            ) {
+                                                Text(if (lang == AppLanguage.AR) "عرض كل المباريات" else "Show all matches")
                                             }
                                         }
                                     }

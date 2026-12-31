@@ -402,7 +402,8 @@ private fun BalaShootAppShell(viewModel: MainViewModel) {
                                     onSavePrediction = { h, a -> viewModel.savePrediction(match.id, h, a) },
                                     onLoadStandings = { viewModel.loadStandingsForLeague(match.leagueId) },
                                     onLoadSummary = { viewModel.loadMatchSummary(match) },
-                                    onForceRefreshSummary = { viewModel.loadMatchSummary(match, forceRefresh = true) }
+                                    onForceRefreshSummary = { viewModel.loadMatchSummary(match, forceRefresh = true) },
+                                    onUpdateMatchAlertPrefs = viewModel::updateMatchAlertPrefs
                                 )
                             }
                             is AppRoute.TeamDetail -> {
@@ -485,6 +486,7 @@ private fun BalaShootAppShell(viewModel: MainViewModel) {
                                     settings = settings,
                                     strings = strings,
                                     newsArticles = uiState.newsArticles,
+                                    transfers = uiState.transfers,
                                     onBack = { viewModel.navigateBack() },
                                     onTeamClick = { viewModel.navigate(AppRoute.TeamDetail(it)) },
                                     onArticleClick = {

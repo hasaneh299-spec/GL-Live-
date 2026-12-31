@@ -1,6 +1,11 @@
 package com.example.viewmodel
 
 import android.app.Application
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AlertNotification
@@ -13,10 +18,12 @@ import com.example.data.LiveSports365Api
 import com.example.data.LiveSportsApi
 import com.example.data.LocalCacheStore
 import com.example.data.Match
+import com.example.data.MatchAlertPrefs
 import com.example.data.MatchFilterMode
 import com.example.data.MatchStatus
 import com.example.data.MatchSummaryData
 import com.example.data.NewsArticle
+import com.example.data.TransferItem
 import com.example.data.NewsLanguage
 import com.example.data.NewsTranslationRepository
 import com.example.data.NotificationType
@@ -75,6 +82,7 @@ data class MainUiState(
     val matchesError: String? = null,
     val newsArticles: List<NewsArticle> = emptyList(),
     val newsError: String? = null,
+    val transfers: List<TransferItem> = SportsRepository.transfers,
     val liveStandings: Map<String, List<StandingRow>> = emptyMap(),
     val liveLeaders: Map<String, LeagueLeadersData> = emptyMap(),
     val matchSummaries: Map<String, MatchSummaryData> = emptyMap(),
@@ -87,6 +95,7 @@ data class MainUiState(
     val showGlobalSearch: Boolean = false,
     val isLiveDataLoaded: Boolean = false,
     val isLiveNewsLoaded: Boolean = false,
+    val isOffline: Boolean = false,
     val lastUpdatedLabel: String? = null,
     val loadedDayOffsets: Set<Int> = emptySet(),
     val comments: List<FanComment> = SportsRepository.initialComments,
@@ -101,6 +110,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val translationRepository: NewsTranslationRepository = PlaceholderNewsTranslationRepository()
     private val lastNewsFetchMsByLang = mutableMapOf<String, Long>()
     private val newsAutoRefreshMs = 2 * 60_000L
+    private val connectivityManager =
+        application.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+    @Volatile
+    private var wasOffline = false
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     val settings: StateFlow<UserSettings> = store.settingsFlow.stateIn(
         scope = viewModelScope,
@@ -142,6 +156,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         liveStandings = cached.standings + state.liveStandings,
                         liveLeaders = cached.leaders + state.liveLeaders,
                         newsArticles = mergedNews,
+                        transfers = if (cached.transfers.isNotEmpty()) cached.transfers else state.transfers,
                         newsByLanguage = if (cachedLang != null && realCachedNews.isNotEmpty()) {
                             mapOf(cachedLang.code to realCachedNews) + state.newsByLanguage
                         } else state.newsByLanguage,
@@ -151,6 +166,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 pushWidgetUpdate()
             }
         }
+
+        // Monitor network connectivity and auto-refresh all data when connection returns
+        registerConnectivityMonitor()
 
         // Fetch real live matches & real news from public ESPN API
         refreshAllLiveData()
@@ -271,9 +289,66 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 leaders = state.liveLeaders,
                 news = state.newsArticles,
                 newsLanguageCode = state.selectedNewsLanguage.code,
-                lastUpdatedLabel = state.lastUpdatedLabel
+                lastUpdatedLabel = state.lastUpdatedLabel,
+                transfers = state.transfers
             )
         }
+    }
+
+    private fun registerConnectivityMonitor() {
+        val cm = connectivityManager ?: return
+        val activeCaps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+        val initiallyOnline = activeCaps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        wasOffline = !initiallyOnline
+        if (!initiallyOnline) {
+            _uiState.update { it.copy(isOffline = true) }
+        }
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                val shouldRefresh = wasOffline
+                wasOffline = false
+                _uiState.update { it.copy(isOffline = false) }
+                if (shouldRefresh) {
+                    val lang = settings.value.language
+                    showInAppBanner(
+                        type = NotificationType.BREAKING_NEWS,
+                        title = if (lang == AppLanguage.AR) "عاد الاتصال بالإنترنت" else "Back Online",
+                        body = if (lang == AppLanguage.AR) {
+                            "جارٍ تحديث النتائج والترتيب والأخبار تلقائياً"
+                        } else {
+                            "Auto-refreshing live scores, standings, and news"
+                        }
+                    )
+                    refreshAllLiveData()
+                    refreshTopStandings()
+                }
+            }
+
+            override fun onLost(network: Network) {
+                val stillOnline = cm.activeNetwork
+                    ?.let { cm.getNetworkCapabilities(it) }
+                    ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+                if (!stillOnline) {
+                    wasOffline = true
+                    _uiState.update { it.copy(isOffline = true) }
+                }
+            }
+        }
+        networkCallback = callback
+        runCatching {
+            val request = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            cm.registerNetworkCallback(request, callback)
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        networkCallback?.let { cb ->
+            runCatching { connectivityManager?.unregisterNetworkCallback(cb) }
+        }
+        networkCallback = null
     }
 
     private fun pushWidgetUpdate() {
@@ -298,10 +373,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val prev = previousById[updated.id] ?: return@forEach
             if (!updated.isFromApi) return@forEach
 
+            val matchPrefs = currentSettings.matchAlertPrefs[updated.id]
+            val hasCustomPrefs = matchPrefs != null && matchPrefs.hasAnyEnabled
             val isWatched = currentSettings.alertedMatchIds.contains(updated.id) ||
+                hasCustomPrefs ||
                 currentSettings.favoriteTeamIds.contains(updated.homeTeamId) ||
                 currentSettings.favoriteTeamIds.contains(updated.awayTeamId)
             if (!isWatched) return@forEach
+
+            val allowGoals = matchPrefs?.goals ?: currentSettings.goalAlerts
+            val allowFullTime = matchPrefs?.fullTime ?: currentSettings.kickoffAlerts
 
             val home = SportsRepository.teamById(updated.homeTeamId).displayShortName(lang)
             val away = SportsRepository.teamById(updated.awayTeamId).displayShortName(lang)
@@ -316,7 +397,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val finished = prev.status != MatchStatus.FINISHED && updated.status == MatchStatus.FINISHED
 
             when {
-                scoreChanged && currentSettings.goalAlerts -> {
+                scoreChanged && allowGoals -> {
                     val titleAr = "⚽ هدف مباشر! $home $newH - $newA $away"
                     val titleEn = "⚽ GOAL! $home $newH - $newA $away"
                     val bodyAr = "الدقيقة ${updated.liveMinute}' • تحديث فوري من GL Live"
@@ -334,7 +415,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         nowTime
                     )
                 }
-                finished && currentSettings.kickoffAlerts -> {
+                finished && allowFullTime -> {
                     dispatchRealAlert(
                         NotificationType.KICKOFF,
                         "🏁 نهاية المباراة: $home $newH - $newA $away",
@@ -535,6 +616,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     isLoadingStandings = false
                 )
             }
+            if (fetched.isNotEmpty()) {
+                persistOfflineCache()
+            }
         }
     }
 
@@ -723,6 +807,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     matchId = match.id
                 )
             }
+        }
+    }
+
+    fun updateMatchAlertPrefs(match: Match, prefs: MatchAlertPrefs) {
+        viewModelScope.launch {
+            store.setMatchAlertPrefs(match.id, prefs)
+            val lang = settings.value.language
+            val home = SportsRepository.teamById(match.homeTeamId).displayShortName(lang)
+            val away = SportsRepository.teamById(match.awayTeamId).displayShortName(lang)
+            showInAppBanner(
+                type = NotificationType.KICKOFF,
+                title = if (lang == AppLanguage.AR) {
+                    if (prefs.hasAnyEnabled) "تم حفظ تنبيهات المباراة" else "تم إيقاف تنبيهات المباراة"
+                } else {
+                    if (prefs.hasAnyEnabled) "Match Alerts Saved" else "Match Alerts Muted"
+                },
+                body = if (lang == AppLanguage.AR) "$home × $away" else "$home vs $away",
+                matchId = match.id
+            )
         }
     }
 

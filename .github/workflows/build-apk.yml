@@ -229,7 +229,7 @@ jobs:
         run: |
           set -euo pipefail
           EXPECTED_APP_ID="ca-app-pub-8578270421229564~9208817627"
-          EXPECTED_REAL_BANNER="ca-app-pub-8578270421229564/9031210889"
+          EXPECTED_REAL_BANNER="ca-app-pub-8578270421229564/8106395030"
           FORBIDDEN_TEST_BANNER="ca-app-pub-3940256099942544/6300978111"
 
           APK_SRC="app/build/outputs/apk/release/app-release.apk"

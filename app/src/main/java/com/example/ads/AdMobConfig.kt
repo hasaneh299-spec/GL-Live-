@@ -24,7 +24,7 @@ object AdMobConfig {
     const val APP_ID: String = "ca-app-pub-8578270421229564~9208817627"
 
     /** User's production AdMob ad unit ID */
-    const val RELEASE_BANNER_UNIT_ID: String = "ca-app-pub-8578270421229564/9031210889"
+    const val RELEASE_BANNER_UNIT_ID: String = "ca-app-pub-8578270421229564/8106395030"
 
     private val initialized = AtomicBoolean(false)
     private val _isInitialized = MutableStateFlow(false)

@@ -600,8 +600,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingStandings = true) }
             val topLeagues = SportsRepository.leagues
-                .filter { it.espnSlug.isNotBlank() || it.id == "alg1" }
-                .take(8)
+                .filter { it.espnSlug.isNotBlank() || it.id in setOf("alg1", "egy1", "mar1", "tun1") }
+                .sortedBy { it.priority }
+                .take(12)
             val fetched = coroutineScope {
                 topLeagues.map { lg ->
                     async {

@@ -277,8 +277,9 @@ object LiveSports365Api {
             ?.optJSONArray("rows")
             ?: return@withContext emptyList()
 
-        // Opportunistically fetch English names in parallel only if cache is cold
-        if (enTeamNames.isEmpty()) {
+        // Opportunistically fetch English names for this league if missing from cache
+        val firstCompId = rowsJson.optJSONObject(0)?.optJSONObject("competitor")?.optInt("id", 0) ?: 0
+        if (firstCompId > 0 && enTeamNames[firstCompId].isNullOrBlank()) {
             val enRoot = getJson("$BASE_WEB/standings/?appTypeId=5&langId=$LANG_EN&competitions=${league.scores365Id}", ttlMs = STANDINGS_TTL_MS)
             val enRows = enRoot?.optJSONArray("standings")?.optJSONObject(0)?.optJSONArray("rows")
             if (enRows != null) {

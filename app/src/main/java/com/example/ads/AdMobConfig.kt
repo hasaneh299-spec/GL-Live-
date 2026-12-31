@@ -9,6 +9,9 @@ import com.google.android.gms.ads.RequestConfiguration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -23,16 +26,14 @@ object AdMobConfig {
     /** User's production AdMob ad unit ID */
     const val RELEASE_BANNER_UNIT_ID: String = "ca-app-pub-8578270421229564/9031210889"
 
-    /** Official Google test banner unit ID used automatically in debug builds */
-    const val TEST_BANNER_UNIT_ID: String = "ca-app-pub-3940256099942544/6300978111"
-
     private val initialized = AtomicBoolean(false)
+    private val _isInitialized = MutableStateFlow(false)
+    val isInitialized: StateFlow<Boolean> = _isInitialized.asStateFlow()
     private val initScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    fun bannerUnitId(): String =
-        if (BuildConfig.DEBUG) TEST_BANNER_UNIT_ID else RELEASE_BANNER_UNIT_ID
+    fun bannerUnitId(): String = BuildConfig.ADMOB_BANNER_UNIT_ID
 
-    fun isReleaseUnitActive(): Boolean = !BuildConfig.DEBUG
+    fun isReleaseUnitActive(): Boolean = BuildConfig.USE_REAL_ADS && !BuildConfig.DEBUG
 
     fun getTestDeviceIds(context: Context): List<String> {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -40,7 +41,11 @@ object AdMobConfig {
             .split(",")
             .map { it.trim() }
             .filter { it.isNotEmpty() }
-        return (listOf(AdRequest.DEVICE_ID_EMULATOR) + saved).distinct()
+        return if (isReleaseUnitActive()) {
+            saved.distinct()
+        } else {
+            (listOf(AdRequest.DEVICE_ID_EMULATOR) + saved).distinct()
+        }
     }
 
     fun saveTestDeviceIds(context: Context, rawCommaSeparated: String) {
@@ -60,11 +65,20 @@ object AdMobConfig {
     fun configureTestDevices(context: Context) {
         runCatching {
             val testIds = getTestDeviceIds(context.applicationContext)
+            if (isReleaseUnitActive() && testIds.isEmpty()) {
+                val requestConfig = RequestConfiguration.Builder()
+                    .setTestDeviceIds(emptyList())
+                    .build()
+                MobileAds.setRequestConfiguration(requestConfig)
+                return@runCatching
+            }
             val requestConfig = RequestConfiguration.Builder()
                 .setTestDeviceIds(testIds)
                 .build()
             MobileAds.setRequestConfiguration(requestConfig)
-            Log.d(TAG, "AdMob test device IDs configured (${testIds.size})")
+            if (BuildConfig.DEBUG) {
+                Log.d(TAG, "AdMob test device IDs configured (${testIds.size})")
+            }
         }.onFailure { err ->
             Log.w(TAG, "Failed to apply test device config: ${err.message}")
         }
@@ -77,7 +91,13 @@ object AdMobConfig {
             runCatching {
                 configureTestDevices(appContext)
                 MobileAds.initialize(appContext) { status ->
-                    Log.d(TAG, "MobileAds initialized: ${status.adapterStatusMap.keys}")
+                    _isInitialized.value = true
+                    if (BuildConfig.DEBUG) {
+                        Log.d(
+                            TAG,
+                            "MobileAds initialized (releaseUnit=${isReleaseUnitActive()}, unit=${bannerUnitId()}): ${status.adapterStatusMap.keys}"
+                        )
+                    }
                 }
             }.onFailure { err ->
                 Log.w(TAG, "MobileAds init skipped: ${err.message}")

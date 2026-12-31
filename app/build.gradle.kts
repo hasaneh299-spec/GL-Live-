@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.balashoot.kqzmtp"
     minSdk = 24
     targetSdk = 37
-    versionCode = 9
-    versionName = "1.8"
+    versionCode = 10
+    versionName = "1.9"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -45,12 +45,16 @@ android {
       isCrunchPngs = false
       isMinifyEnabled = true
       isShrinkResources = true
+      buildConfigField("String", "ADMOB_BANNER_UNIT_ID", "\"ca-app-pub-8578270421229564/9031210889\"")
+      buildConfigField("Boolean", "USE_REAL_ADS", "true")
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
+      buildConfigField("String", "ADMOB_BANNER_UNIT_ID", "\"ca-app-pub-3940256099942544/6300978111\"")
+      buildConfigField("Boolean", "USE_REAL_ADS", "false")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")

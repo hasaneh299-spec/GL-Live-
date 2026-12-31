@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -54,9 +54,11 @@ jobs:
             exit 1
           fi
 
-          echo "Keystore cert SHA-256: ${KEY_CERT_SHA256}"
+          KEY_CERT_SHA256_COLON=$(printf '%s' "${KEY_CERT_SHA256}" | tr 'a-f' 'A-F' | sed 's/../&:/g;s/:$//')
+          echo "Keystore cert SHA-256: ${KEY_CERT_SHA256_COLON}"
           echo "keystore_path=${KEYSTORE_PATH}" >> "${GITHUB_OUTPUT}"
           echo "cert_sha256=${KEY_CERT_SHA256}" >> "${GITHUB_OUTPUT}"
+          echo "cert_sha256_colon=${KEY_CERT_SHA256_COLON}" >> "${GITHUB_OUTPUT}"
 
       - name: Build signed Release APK
         env:
@@ -75,14 +77,19 @@ jobs:
             -Pandroid.injected.signing.key.alias="${KEY_ALIAS}" \
             -Pandroid.injected.signing.key.password="${KEY_PASSWORD}"
 
-      - name: Verify Release APK integrity and signing certificate (Android 14+)
+      - name: Verify Release APK, signing certificate, and AdMob IDs
+        id: verify_apk
         env:
           EXPECTED_CERT_SHA256: ${{ steps.keystore.outputs.cert_sha256 }}
         run: |
           set -euo pipefail
-          APK_SRC=$(ls -1 app/build/outputs/apk/release/*.apk 2>/dev/null | head -n1 || true)
-          if [ -z "${APK_SRC}" ] || [ ! -s "${APK_SRC}" ]; then
-            echo "::error::No release APK found."
+          EXPECTED_APP_ID="ca-app-pub-8578270421229564~9208817627"
+          EXPECTED_REAL_BANNER="ca-app-pub-8578270421229564/9031210889"
+          FORBIDDEN_TEST_BANNER="ca-app-pub-3940256099942544/6300978111"
+
+          APK_SRC="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -s "${APK_SRC}" ]; then
+            echo "::error::No release APK found at ${APK_SRC}."
             exit 1
           fi
           case "${APK_SRC}" in
@@ -119,16 +126,93 @@ jobs:
             exit 1
           fi
 
-          "${SDK_DIR}/build-tools/${BT}/aapt2" dump badging "${APK_SRC}" | head -n 20
-          sha256sum "${APK_SRC}"
+          BADGING=$("${SDK_DIR}/build-tools/${BT}/aapt2" dump badging "${APK_SRC}")
+          echo "${BADGING}" | head -n 20
+          if printf '%s\n' "${BADGING}" | grep -q "application-debuggable"; then
+            echo "::error::Release APK MUST NOT be debuggable!"
+            exit 1
+          fi
+
+          MANIFEST_XML=$("${SDK_DIR}/build-tools/${BT}/aapt2" dump xmltree "${APK_SRC}" --file AndroidManifest.xml)
+          if ! printf '%s\n' "${MANIFEST_XML}" | grep -q "${EXPECTED_APP_ID}"; then
+            echo "::error::AdMob APPLICATION_ID (${EXPECTED_APP_ID}) missing from AndroidManifest.xml!"
+            exit 1
+          fi
+          echo "Verified AdMob APPLICATION_ID in manifest: ${EXPECTED_APP_ID}"
+
+          DEX_DIR=$(mktemp -d)
+          trap 'rm -rf "${DEX_DIR}"' EXIT
+          unzip -q -j "${APK_SRC}" 'classes*.dex' -d "${DEX_DIR}"
+
+          if ! grep -aq "${EXPECTED_REAL_BANNER}" "${DEX_DIR}"/classes*.dex; then
+            echo "::error::Real AdMob banner unit ID (${EXPECTED_REAL_BANNER}) missing from Release DEX!"
+            exit 1
+          fi
+          echo "Verified real AdMob banner unit ID in Release DEX: ${EXPECTED_REAL_BANNER}"
+
+          if grep -aq "${FORBIDDEN_TEST_BANNER}" "${DEX_DIR}"/classes*.dex; then
+            echo "::error::Google Test banner unit ID (${FORBIDDEN_TEST_BANNER}) FOUND in Release DEX!"
+            exit 1
+          fi
+          echo "Verified Google Test banner unit ID is ABSENT from Release DEX."
+
+          APK_FILE_SHA256=$(sha256sum "${APK_SRC}" | awk '{print $1}')
+          echo "APK file SHA-256: ${APK_FILE_SHA256}"
+          echo "apk_file_sha256=${APK_FILE_SHA256}" >> "${GITHUB_OUTPUT}"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: GL-Live-APK
-          path: app/build/outputs/apk/release/*.apk
+          path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
 
-      - name: Remove signing key
+      - name: Publish GL-Live-latest.apk to GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CERT_SHA256_COLON: ${{ steps.keystore.outputs.cert_sha256_colon }}
+          APK_FILE_SHA256: ${{ steps.verify_apk.outputs.apk_file_sha256 }}
+        run: |
+          set -euo pipefail
+          VERSION_NAME=$(grep -oE 'versionName\s*=\s*"[^"]+"' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)"/\1/')
+          VERSION_NAME="${VERSION_NAME:-1.8}"
+          TAG="v${VERSION_NAME}"
+          BUILD_NUM="${GITHUB_RUN_NUMBER:-1}"
+          SHORT_SHA=$(git rev-parse --short HEAD)
+          UTC_NOW=$(date -u +"%Y-%m-%d %H:%M UTC")
+          APK_SRC="app/build/outputs/apk/release/app-release.apk"
+          APK_NAME="GL-Live-latest.apk"
+          cp "${APK_SRC}" "${APK_NAME}"
+          APK_SIZE=$(du -h "${APK_NAME}" | cut -f1)
+
+          NOTES_FILE="release-notes.md"
+          {
+            echo "نسخة **Release** رسمية لتطبيق **GL Live (${TAG} • البناء #${BUILD_NUM})**"
+            echo ""
+            echo "- نوع النسخة: **Release** (R8 + تقليص الموارد • **إعلانات AdMob الحقيقية مفعّلة**)"
+            echo "- ملف التثبيت المباشر: \`${APK_NAME}\` (${APK_SIZE})"
+            echo "- رمز التحديث: \`${SHORT_SHA}\`"
+            echo "- بصمة شهادة التوقيع (SHA-256): \`${CERT_SHA256_COLON}\`"
+            echo "- بصمة ملف APK (SHA-256): \`${APK_FILE_SHA256}\`"
+            echo "- وقت البناء: ${UTC_NOW}"
+            echo ""
+            echo "> ملاحظة: إذا ظهرت رسالة «تتعارض الحزمة مع حزمة حالية» عند التثبيت من نسخة قديمة موقّعة بمفتاح مختلف، احذف النسخة القديمة **مرة واحدة فقط** ثم ثبّت \`${APK_NAME}\`."
+          } > "${NOTES_FILE}"
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            OLD_APKS=$(gh release view "${TAG}" --json assets --jq '.assets[].name' | grep -E '\.apk$' | grep -vxF "${APK_NAME}" || true)
+            for OLD in ${OLD_APKS}; do
+              gh release delete-asset "${TAG}" "${OLD}" --yes || true
+            done
+            gh release upload "${TAG}" "${APK_NAME}" --clobber
+            gh release edit "${TAG}" --title "GL Live ${TAG} Release (Build #${BUILD_NUM})" --notes-file "${NOTES_FILE}" --latest
+          else
+            gh release create "${TAG}" "${APK_NAME}" \
+              --title "GL Live ${TAG} Release (Build #${BUILD_NUM})" \
+              --notes-file "${NOTES_FILE}" \
+              --latest
+          fi
+
+      - name: Remove signing key and temp files
         if: always()
-        run: rm -f "${RUNNER_TEMP}/my-upload-key.jks"
+        run: rm -f "${RUNNER_TEMP}/my-upload-key.jks" "GL-Live-latest.apk" "release-notes.md"

@@ -12,6 +12,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,6 +26,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ads.AdMobConfig
 import com.google.android.gms.ads.AdListener
 import com.google.android.gms.ads.AdRequest
@@ -39,7 +41,9 @@ fun AdMobBanner(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val isAdsReady by AdMobConfig.isInitialized.collectAsStateWithLifecycle()
     var isAdLoaded by remember(adUnitId) { mutableStateOf(false) }
+    var hasRequestedLoad by remember(adUnitId) { mutableStateOf(false) }
 
     val adView = remember(context, adUnitId) {
         AdView(context).apply {
@@ -55,7 +59,13 @@ fun AdMobBanner(
                     Log.d("AdMobBanner", "Banner failed to load: ${error.code} - ${error.message}")
                 }
             }
-            loadAd(AdRequest.Builder().build())
+        }
+    }
+
+    LaunchedEffect(isAdsReady, adView) {
+        if (isAdsReady && !hasRequestedLoad) {
+            hasRequestedLoad = true
+            adView.loadAd(AdRequest.Builder().build())
         }
     }
 

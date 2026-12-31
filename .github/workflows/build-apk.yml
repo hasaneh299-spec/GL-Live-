@@ -1,4 +1,4 @@
-name: Build GL Live APK
+name: Build GL Live Release APK
 
 on:
   workflow_dispatch:
@@ -41,13 +41,19 @@ jobs:
       - name: Restore project signing keystore
         id: keystore
         env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
           CACHE_HIT: ${{ steps.cache_keystore.outputs.cache-hit }}
         run: |
           set -euo pipefail
-          KEYSTORE_PATH="${GITHUB_WORKSPACE}/debug.keystore"
-          STORE_PASS="android"
-          KEY_ALIAS="androiddebugkey"
+          RELEASE_KS_PATH="${RUNNER_TEMP}/release-upload-key.jks"
+          FALLBACK_KS_PATH="${GITHUB_WORKSPACE}/debug.keystore"
+          FALLBACK_PASS="android"
+          FALLBACK_ALIAS="androiddebugkey"
+          KEYSTORE_PATH=""
           KEY_SOURCE=""
           KEY_CERT_SHA256=""
 
@@ -61,12 +67,14 @@ jobs:
 
           try_validate_keystore() {
             local candidate="$1"
+            local spass="$2"
+            local kalias="$3"
             if [ ! -s "${candidate}" ]; then
               echo "Candidate keystore is empty."
               return 1
             fi
             local kt_out=""
-            if ! kt_out=$(LANG=C keytool -list -v -keystore "${candidate}" -storepass "${STORE_PASS}" -alias "${KEY_ALIAS}" 2>&1); then
+            if ! kt_out=$(LANG=C keytool -list -v -keystore "${candidate}" -storepass "${spass}" -alias "${kalias}" 2>&1); then
               echo "keytool check failed: $(printf '%s\n' "${kt_out}" | tr '\r\n' ' ')"
               return 1
             fi
@@ -80,17 +88,37 @@ jobs:
             return 0
           }
 
-          # 1. Try GitHub Secret DEBUG_KEYSTORE_BASE64 first (kept completely untouched).
-          if [ -n "${DEBUG_KEYSTORE_BASE64}" ]; then
+          # 1. Prefer dedicated Release upload keystore when all 4 secrets are configured.
+          if [ -n "${KEYSTORE_BASE64}" ] && [ -n "${KEYSTORE_PASSWORD}" ] && [ -n "${KEY_ALIAS}" ] && [ -n "${KEY_PASSWORD}" ]; then
+            TMP_REL_KS=$(mktemp)
+            B64_ERR=""
+            if B64_ERR=$(printf '%s' "${KEYSTORE_BASE64}" | tr -d '\r\n ' | base64 -d 2>&1 > "${TMP_REL_KS}"); then
+              if try_validate_keystore "${TMP_REL_KS}" "${KEYSTORE_PASSWORD}" "${KEY_ALIAS}"; then
+                mv -f "${TMP_REL_KS}" "${RELEASE_KS_PATH}"
+                KEYSTORE_PATH="${RELEASE_KS_PATH}"
+                KEY_SOURCE="secret:KEYSTORE_BASE64"
+              else
+                rm -f "${TMP_REL_KS}"
+                echo "::warning::Secret KEYSTORE_BASE64 decoded but failed validation with KEY_ALIAS/KEYSTORE_PASSWORD."
+              fi
+            else
+              rm -f "${TMP_REL_KS}"
+              echo "::warning::Secret KEYSTORE_BASE64 is not valid base64 (${B64_ERR})."
+            fi
+          fi
+
+          # 2. Fall back to DEBUG_KEYSTORE_BASE64 secret (preserves existing update signature).
+          if [ -z "${KEY_SOURCE}" ] && [ -n "${DEBUG_KEYSTORE_BASE64}" ]; then
             TMP_SECRET_KS=$(mktemp)
             B64_ERR=""
             if B64_ERR=$(printf '%s' "${DEBUG_KEYSTORE_BASE64}" | tr -d '\r\n ' | base64 -d 2>&1 > "${TMP_SECRET_KS}"); then
-              if try_validate_keystore "${TMP_SECRET_KS}"; then
-                mv -f "${TMP_SECRET_KS}" "${KEYSTORE_PATH}"
+              if try_validate_keystore "${TMP_SECRET_KS}" "${FALLBACK_PASS}" "${FALLBACK_ALIAS}"; then
+                mv -f "${TMP_SECRET_KS}" "${FALLBACK_KS_PATH}"
+                KEYSTORE_PATH="${FALLBACK_KS_PATH}"
                 KEY_SOURCE="secret:DEBUG_KEYSTORE_BASE64"
               else
                 rm -f "${TMP_SECRET_KS}"
-                echo "::warning::Secret DEBUG_KEYSTORE_BASE64 decoded but could not be opened with alias '${KEY_ALIAS}' and storepass '${STORE_PASS}'."
+                echo "::warning::Secret DEBUG_KEYSTORE_BASE64 decoded but could not be opened with alias '${FALLBACK_ALIAS}'."
               fi
             else
               rm -f "${TMP_SECRET_KS}"
@@ -98,17 +126,18 @@ jobs:
             fi
           fi
 
-          # 2. Fall back to repo debug.keystore.base64 if committed.
+          # 3. Fall back to repo debug.keystore.base64 if committed.
           if [ -z "${KEY_SOURCE}" ] && [ -f "${GITHUB_WORKSPACE}/debug.keystore.base64" ]; then
             TMP_REPO_KS=$(mktemp)
             B64_ERR=""
             if B64_ERR=$(tr -d '\r\n ' < "${GITHUB_WORKSPACE}/debug.keystore.base64" | base64 -d 2>&1 > "${TMP_REPO_KS}"); then
-              if try_validate_keystore "${TMP_REPO_KS}"; then
-                mv -f "${TMP_REPO_KS}" "${KEYSTORE_PATH}"
+              if try_validate_keystore "${TMP_REPO_KS}" "${FALLBACK_PASS}" "${FALLBACK_ALIAS}"; then
+                mv -f "${TMP_REPO_KS}" "${FALLBACK_KS_PATH}"
+                KEYSTORE_PATH="${FALLBACK_KS_PATH}"
                 KEY_SOURCE="repo:debug.keystore.base64"
               else
                 rm -f "${TMP_REPO_KS}"
-                echo "::warning::Repo debug.keystore.base64 could not be opened with alias '${KEY_ALIAS}' and storepass '${STORE_PASS}'."
+                echo "::warning::Repo debug.keystore.base64 could not be opened with alias '${FALLBACK_ALIAS}'."
               fi
             else
               rm -f "${TMP_REPO_KS}"
@@ -116,31 +145,32 @@ jobs:
             fi
           fi
 
-          # 3. Fall back to persistent cached debug.keystore (same certificate reused on every future build).
-          if [ -z "${KEY_SOURCE}" ] && [ -s "${KEYSTORE_PATH}" ]; then
-            if try_validate_keystore "${KEYSTORE_PATH}"; then
+          # 4. Fall back to persistent cached keystore so updates remain compatible.
+          if [ -z "${KEY_SOURCE}" ] && [ -s "${FALLBACK_KS_PATH}" ]; then
+            if try_validate_keystore "${FALLBACK_KS_PATH}" "${FALLBACK_PASS}" "${FALLBACK_ALIAS}"; then
+              KEYSTORE_PATH="${FALLBACK_KS_PATH}"
               KEY_SOURCE="cache:gl-live-debug-keystore-v1"
             else
               echo "::warning::Cached debug.keystore could not be validated."
-              rm -f "${KEYSTORE_PATH}"
+              rm -f "${FALLBACK_KS_PATH}"
             fi
           fi
 
-          # 4. Last resort (first run only when secret, repo file, and cache are all absent):
-          #    generate ONCE and save immediately via actions/cache/save@v4 so subsequent builds reuse it.
+          # 5. Last resort: generate once and cache it for subsequent builds.
           if [ -z "${KEY_SOURCE}" ]; then
-            echo "::warning::No DEBUG_KEYSTORE_BASE64 secret, repo debug.keystore.base64, or cached keystore found. Creating a single persistent keystore and caching it for future builds. For permanent cross-cache signing, add DEBUG_KEYSTORE_BASE64 to GitHub Secrets."
+            echo "::warning::No signing keystore secret, repo file, or cached keystore found. Creating a persistent keystore and caching it. For permanent signing, add KEYSTORE_BASE64 (or DEBUG_KEYSTORE_BASE64) to GitHub Secrets."
             keytool -genkeypair -noprompt \
-              -keystore "${KEYSTORE_PATH}" \
-              -storepass "${STORE_PASS}" \
-              -alias "${KEY_ALIAS}" \
-              -keypass "${STORE_PASS}" \
+              -keystore "${FALLBACK_KS_PATH}" \
+              -storepass "${FALLBACK_PASS}" \
+              -alias "${FALLBACK_ALIAS}" \
+              -keypass "${FALLBACK_PASS}" \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
-            if ! try_validate_keystore "${KEYSTORE_PATH}"; then
+            if ! try_validate_keystore "${FALLBACK_KS_PATH}" "${FALLBACK_PASS}" "${FALLBACK_ALIAS}"; then
               echo "::error::Failed to validate newly generated keystore."
               exit 1
             fi
+            KEYSTORE_PATH="${FALLBACK_KS_PATH}"
             KEY_SOURCE="generated-once"
           fi
 
@@ -162,32 +192,57 @@ jobs:
           path: ${{ github.workspace }}/debug.keystore
           key: gl-live-debug-keystore-v1
 
-      - name: Build Debug APK
+      - name: Build Signed Release APK (R8 + Real AdMob)
         env:
           KEYSTORE_PATH: ${{ steps.keystore.outputs.keystore_path }}
+          KEY_SOURCE: ${{ steps.keystore.outputs.key_source }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
           test -s "${KEYSTORE_PATH}"
           chmod +x gradlew
-          ./gradlew assembleDebug \
+
+          if [ "${KEY_SOURCE}" = "secret:KEYSTORE_BASE64" ]; then
+            SIGN_STORE_PASS="${RELEASE_STORE_PASSWORD}"
+            SIGN_KEY_ALIAS="${RELEASE_KEY_ALIAS}"
+            SIGN_KEY_PASS="${RELEASE_KEY_PASSWORD}"
+          else
+            SIGN_STORE_PASS="android"
+            SIGN_KEY_ALIAS="androiddebugkey"
+            SIGN_KEY_PASS="android"
+          fi
+
+          ./gradlew assembleRelease \
             --no-daemon \
             --stacktrace \
             -Pandroid.injected.signing.store.file="${KEYSTORE_PATH}" \
-            -Pandroid.injected.signing.store.password="android" \
-            -Pandroid.injected.signing.key.alias="androiddebugkey" \
-            -Pandroid.injected.signing.key.password="android"
+            -Pandroid.injected.signing.store.password="${SIGN_STORE_PASS}" \
+            -Pandroid.injected.signing.key.alias="${SIGN_KEY_ALIAS}" \
+            -Pandroid.injected.signing.key.password="${SIGN_KEY_PASS}"
 
-      - name: Verify APK integrity and signing certificate (Android 14+)
+      - name: Verify Release APK, signing certificate, and AdMob IDs
         id: verify_apk
         env:
           EXPECTED_CERT_SHA256: ${{ steps.keystore.outputs.cert_sha256 }}
         run: |
           set -euo pipefail
-          APK_SRC="app/build/outputs/apk/debug/app-debug.apk"
+          EXPECTED_APP_ID="ca-app-pub-8578270421229564~9208817627"
+          EXPECTED_REAL_BANNER="ca-app-pub-8578270421229564/9031210889"
+          FORBIDDEN_TEST_BANNER="ca-app-pub-3940256099942544/6300978111"
+
+          APK_SRC="app/build/outputs/apk/release/app-release.apk"
           if [ ! -s "${APK_SRC}" ]; then
-            echo "::error::Built APK not found or empty: ${APK_SRC}"
+            echo "::error::Built Release APK not found or empty: ${APK_SRC}"
             exit 1
           fi
+          case "${APK_SRC}" in
+            *-unsigned.apk)
+              echo "::error::Release APK is unsigned: ${APK_SRC}"
+              exit 1
+              ;;
+          esac
 
           unzip -tq "${APK_SRC}"
 
@@ -205,7 +260,7 @@ jobs:
 
           APK_CERT_SHA256=$(printf '%s\n' "${APKSIGNER_OUT}" | awk -F'SHA-256 digest:' '/certificate SHA-256 digest:/ {print $2; exit}' | tr -d ' :\r\n' | tr 'A-F' 'a-f')
           if [ -z "${APK_CERT_SHA256}" ]; then
-            echo "::error::Could not extract signing certificate SHA-256 from APK."
+            echo "::error::Could not extract signing certificate SHA-256 from Release APK."
             exit 1
           fi
 
@@ -216,7 +271,35 @@ jobs:
             exit 1
           fi
 
-          "${SDK_DIR}/build-tools/${BT}/aapt2" dump badging "${APK_SRC}" | head -n 20
+          BADGING=$("${SDK_DIR}/build-tools/${BT}/aapt2" dump badging "${APK_SRC}")
+          echo "${BADGING}" | head -n 20
+          if printf '%s\n' "${BADGING}" | grep -q "application-debuggable"; then
+            echo "::error::Release APK MUST NOT be debuggable!"
+            exit 1
+          fi
+
+          MANIFEST_XML=$("${SDK_DIR}/build-tools/${BT}/aapt2" dump xmltree "${APK_SRC}" --file AndroidManifest.xml)
+          if ! printf '%s\n' "${MANIFEST_XML}" | grep -q "${EXPECTED_APP_ID}"; then
+            echo "::error::AdMob APPLICATION_ID (${EXPECTED_APP_ID}) missing from AndroidManifest.xml!"
+            exit 1
+          fi
+          echo "Verified AdMob APPLICATION_ID in manifest: ${EXPECTED_APP_ID}"
+
+          DEX_DIR=$(mktemp -d)
+          trap 'rm -rf "${DEX_DIR}"' EXIT
+          unzip -q -j "${APK_SRC}" 'classes*.dex' -d "${DEX_DIR}"
+
+          if ! grep -aq "${EXPECTED_REAL_BANNER}" "${DEX_DIR}"/classes*.dex; then
+            echo "::error::Real AdMob banner unit ID (${EXPECTED_REAL_BANNER}) missing from Release DEX!"
+            exit 1
+          fi
+          echo "Verified real AdMob banner unit ID in Release DEX: ${EXPECTED_REAL_BANNER}"
+
+          if grep -aq "${FORBIDDEN_TEST_BANNER}" "${DEX_DIR}"/classes*.dex; then
+            echo "::error::Google Test banner unit ID (${FORBIDDEN_TEST_BANNER}) FOUND in Release DEX!"
+            exit 1
+          fi
+          echo "Verified Google Test banner unit ID is ABSENT from Release DEX."
 
           APK_FILE_SHA256=$(sha256sum "${APK_SRC}" | awk '{print $1}')
           echo "APK file SHA-256: ${APK_FILE_SHA256}"
@@ -238,7 +321,7 @@ jobs:
           COMMIT_MSG=$(git log -1 --pretty=%s | tr '\r\n' ' ')
           SHORT_SHA=$(git rev-parse --short HEAD)
           UTC_NOW=$(date -u +"%Y-%m-%d %H:%M UTC")
-          APK_SRC="app/build/outputs/apk/debug/app-debug.apk"
+          APK_SRC="app/build/outputs/apk/release/app-release.apk"
           APK_NAME="GL-Live-latest.apk"
           cp "${APK_SRC}" "${APK_NAME}"
           APK_SIZE=$(du -h "${APK_NAME}" | cut -f1)
@@ -247,6 +330,7 @@ jobs:
           {
             echo "تحديث تلقائي لتطبيق **GL Live (${TAG} • البناء #${BUILD_NUM})**"
             echo ""
+            echo "- نوع النسخة: **Release** (R8 + تقليص الموارد • **إعلانات AdMob الحقيقية مفعّلة**)"
             if [ -n "${COMMIT_MSG}" ]; then
               echo "- آخر تعديل: ${COMMIT_MSG}"
             fi
@@ -266,14 +350,14 @@ jobs:
               gh release delete-asset "${TAG}" "${OLD}" --yes || true
             done
             gh release upload "${TAG}" "${APK_NAME}" --clobber
-            gh release edit "${TAG}" --title "GL Live ${TAG} (Build #${BUILD_NUM})" --notes-file "${NOTES_FILE}" --latest
+            gh release edit "${TAG}" --title "GL Live ${TAG} Release (Build #${BUILD_NUM})" --notes-file "${NOTES_FILE}" --latest
           else
             gh release create "${TAG}" "${APK_NAME}" \
-              --title "GL Live ${TAG} (Build #${BUILD_NUM})" \
+              --title "GL Live ${TAG} Release (Build #${BUILD_NUM})" \
               --notes-file "${NOTES_FILE}" \
               --latest
           fi
 
-      - name: Cleanup restored keystore
+      - name: Cleanup restored keystores and temp files
         if: always()
-        run: rm -f "${GITHUB_WORKSPACE}/debug.keystore" "GL-Live-latest.apk" "release-notes.md"
+        run: rm -f "${RUNNER_TEMP}/release-upload-key.jks" "${GITHUB_WORKSPACE}/debug.keystore" "GL-Live-latest.apk" "release-notes.md"

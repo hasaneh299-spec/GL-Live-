@@ -31,10 +31,18 @@ jobs:
         with:
           packages: ''
 
+      - name: Restore cached signing keystore (if present)
+        id: cache_keystore
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ github.workspace }}/debug.keystore
+          key: gl-live-debug-keystore-v1
+
       - name: Restore project signing keystore
         id: keystore
         env:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          CACHE_HIT: ${{ steps.cache_keystore.outputs.cache-hit }}
         run: |
           set -euo pipefail
           KEYSTORE_PATH="${GITHUB_WORKSPACE}/debug.keystore"
@@ -49,6 +57,7 @@ jobs:
           else
             echo "Repo debug.keystore.base64 NOT found in ${GITHUB_WORKSPACE}"
           fi
+          echo "Cached debug.keystore hit: ${CACHE_HIT:-false}"
 
           try_validate_keystore() {
             local candidate="$1"
@@ -81,15 +90,15 @@ jobs:
                 KEY_SOURCE="secret:DEBUG_KEYSTORE_BASE64"
               else
                 rm -f "${TMP_SECRET_KS}"
-                echo "::warning::Secret DEBUG_KEYSTORE_BASE64 decoded but could not be opened with alias '${KEY_ALIAS}' and storepass '${STORE_PASS}'. Falling back to repo debug.keystore.base64."
+                echo "::warning::Secret DEBUG_KEYSTORE_BASE64 decoded but could not be opened with alias '${KEY_ALIAS}' and storepass '${STORE_PASS}'."
               fi
             else
               rm -f "${TMP_SECRET_KS}"
-              echo "::warning::Secret DEBUG_KEYSTORE_BASE64 is not valid base64 (${B64_ERR}). Falling back to repo debug.keystore.base64."
+              echo "::warning::Secret DEBUG_KEYSTORE_BASE64 is not valid base64 (${B64_ERR})."
             fi
           fi
 
-          # 2. Fall back to repo debug.keystore.base64 (same keystore used in passing Build #16).
+          # 2. Fall back to repo debug.keystore.base64 if committed.
           if [ -z "${KEY_SOURCE}" ] && [ -f "${GITHUB_WORKSPACE}/debug.keystore.base64" ]; then
             TMP_REPO_KS=$(mktemp)
             B64_ERR=""
@@ -99,18 +108,40 @@ jobs:
                 KEY_SOURCE="repo:debug.keystore.base64"
               else
                 rm -f "${TMP_REPO_KS}"
-                echo "::error::Repo debug.keystore.base64 could not be opened with alias '${KEY_ALIAS}' and storepass '${STORE_PASS}'."
+                echo "::warning::Repo debug.keystore.base64 could not be opened with alias '${KEY_ALIAS}' and storepass '${STORE_PASS}'."
               fi
             else
               rm -f "${TMP_REPO_KS}"
-              echo "::error::Repo debug.keystore.base64 is not valid base64 (${B64_ERR})."
+              echo "::warning::Repo debug.keystore.base64 is not valid base64 (${B64_ERR})."
             fi
           fi
 
-          # 3. Never generate a brand-new keystore in CI.
-          if [ -z "${KEY_SOURCE}" ] || [ ! -s "${KEYSTORE_PATH}" ] || [ -z "${KEY_CERT_SHA256}" ]; then
-            echo "::error::No valid signing keystore available from DEBUG_KEYSTORE_BASE64 or debug.keystore.base64. Refusing to generate a new keystore."
-            exit 1
+          # 3. Fall back to persistent cached debug.keystore (same certificate reused on every future build).
+          if [ -z "${KEY_SOURCE}" ] && [ -s "${KEYSTORE_PATH}" ]; then
+            if try_validate_keystore "${KEYSTORE_PATH}"; then
+              KEY_SOURCE="cache:gl-live-debug-keystore-v1"
+            else
+              echo "::warning::Cached debug.keystore could not be validated."
+              rm -f "${KEYSTORE_PATH}"
+            fi
+          fi
+
+          # 4. Last resort (first run only when secret, repo file, and cache are all absent):
+          #    generate ONCE and save immediately via actions/cache/save@v4 so subsequent builds reuse it.
+          if [ -z "${KEY_SOURCE}" ]; then
+            echo "::warning::No DEBUG_KEYSTORE_BASE64 secret, repo debug.keystore.base64, or cached keystore found. Creating a single persistent keystore and caching it for future builds. For permanent cross-cache signing, add DEBUG_KEYSTORE_BASE64 to GitHub Secrets."
+            keytool -genkeypair -noprompt \
+              -keystore "${KEYSTORE_PATH}" \
+              -storepass "${STORE_PASS}" \
+              -alias "${KEY_ALIAS}" \
+              -keypass "${STORE_PASS}" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+            if ! try_validate_keystore "${KEYSTORE_PATH}"; then
+              echo "::error::Failed to validate newly generated keystore."
+              exit 1
+            fi
+            KEY_SOURCE="generated-once"
           fi
 
           chmod 600 "${KEYSTORE_PATH}"
@@ -123,6 +154,13 @@ jobs:
           echo "key_source=${KEY_SOURCE}" >> "${GITHUB_OUTPUT}"
           echo "cert_sha256=${KEY_CERT_SHA256}" >> "${GITHUB_OUTPUT}"
           echo "cert_sha256_colon=${KEY_CERT_SHA256_COLON}" >> "${GITHUB_OUTPUT}"
+
+      - name: Save persistent signing keystore to cache
+        if: steps.keystore.outputs.key_source == 'generated-once'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ github.workspace }}/debug.keystore
+          key: gl-live-debug-keystore-v1
 
       - name: Build Debug APK
         env:

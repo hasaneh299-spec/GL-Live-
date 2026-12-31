@@ -228,7 +228,7 @@ jobs:
           EXPECTED_CERT_SHA256: ${{ steps.keystore.outputs.cert_sha256 }}
         run: |
           set -euo pipefail
-          EXPECTED_APP_ID="ca-app-pub-8578270421229564~9208817627"
+          EXPECTED_APP_ID="ca-app-pub-8578270421229564~8880566447"
           EXPECTED_REAL_BANNER="ca-app-pub-8578270421229564/8106395030"
           FORBIDDEN_TEST_BANNER="ca-app-pub-3940256099942544/6300978111"
 

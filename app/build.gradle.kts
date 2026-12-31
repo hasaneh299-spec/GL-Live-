@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.balashoot.kqzmtp"
     minSdk = 24
     targetSdk = 37
-    versionCode = 12
-    versionName = "1.9.2"
+    versionCode = 13
+    versionName = "1.9.3"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

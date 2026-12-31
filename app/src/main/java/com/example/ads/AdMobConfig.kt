@@ -21,7 +21,7 @@ object AdMobConfig {
     private const val KEY_TEST_DEVICE_IDS = "test_device_ids"
 
     /** Real AdMob App ID configured in AndroidManifest.xml */
-    const val APP_ID: String = "ca-app-pub-8578270421229564~9208817627"
+    const val APP_ID: String = "ca-app-pub-8578270421229564~8880566447"
 
     /** User's production AdMob ad unit ID */
     const val RELEASE_BANNER_UNIT_ID: String = "ca-app-pub-8578270421229564/8106395030"

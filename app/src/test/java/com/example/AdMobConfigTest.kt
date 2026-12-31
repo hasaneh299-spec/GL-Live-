@@ -11,7 +11,7 @@ class AdMobConfigTest {
 
     @Test
     fun appIdAndReleaseUnitId_matchExpectedProductionIds() {
-        assertEquals("ca-app-pub-8578270421229564~9208817627", AdMobConfig.APP_ID)
+        assertEquals("ca-app-pub-8578270421229564~8880566447", AdMobConfig.APP_ID)
         assertEquals("ca-app-pub-8578270421229564/8106395030", AdMobConfig.RELEASE_BANNER_UNIT_ID)
     }
 

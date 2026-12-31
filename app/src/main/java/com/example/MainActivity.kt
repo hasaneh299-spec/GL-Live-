@@ -104,7 +104,7 @@ class MainActivity : ComponentActivity() {
         com.example.data.PlayerPhotoResolver.init(this)
         AdMobConfig.initialize(this)
         NotificationHelper.createChannels(this)
-        com.example.notifications.LiveScoreBackgroundWorker.schedule(this)
+        runCatching { com.example.notifications.LiveScoreBackgroundWorker.schedule(this) }
         handleNotificationIntent(intent)
 
         setContent {

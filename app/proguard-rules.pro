@@ -42,6 +42,14 @@
 -keepclassmembers class * extends androidx.work.Worker {
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
+# WorkManager RoomDatabase (R8 9.x strips WorkDatabase_Impl.<init>() under room-runtime's bare class rule)
+-keep class * extends androidx.room.RoomDatabase {
+    public <init>();
+    *;
+}
+-keep class androidx.work.impl.WorkDatabase_Impl { *; }
+-keep class androidx.work.impl.WorkDatabase_AutoMigration_* { *; }
+-keep class androidx.work.impl.model.*Dao_Impl { *; }
 
 # OkHttp / Okio / Coil
 -dontwarn okhttp3.**

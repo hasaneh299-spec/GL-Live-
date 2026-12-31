@@ -156,6 +156,12 @@ jobs:
           fi
           echo "Verified Google Test banner unit ID is ABSENT from Release DEX."
 
+          if ! grep -Fq "androidx.work.impl.WorkDatabase_Impl: WorkDatabase_Impl()" app/build/outputs/mapping/release/seeds.txt; then
+            echo "::error::R8 stripped WorkDatabase_Impl.<init>()! Release app would crash on launch."
+            exit 1
+          fi
+          echo "Verified WorkDatabase_Impl.<init>() preserved by R8."
+
           APK_FILE_SHA256=$(sha256sum "${APK_SRC}" | awk '{print $1}')
           echo "APK file SHA-256: ${APK_FILE_SHA256}"
           echo "apk_file_sha256=${APK_FILE_SHA256}" >> "${GITHUB_OUTPUT}"

@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -27,12 +28,18 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.BuildConfig
 import com.example.ads.AdMobConfig
+import com.example.ads.AdMobConsentManager
 import com.google.android.gms.ads.AdListener
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.AdSize
 import com.google.android.gms.ads.AdView
 import com.google.android.gms.ads.LoadAdError
+import kotlinx.coroutines.delay
+
+private val BANNER_RETRY_DELAYS_MS = longArrayOf(30_000L, 60_000L, 120_000L)
+private const val BANNER_MAX_RETRIES = 3
 
 @Composable
 fun AdMobBanner(
@@ -42,8 +49,11 @@ fun AdMobBanner(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val isAdsReady by AdMobConfig.isInitialized.collectAsStateWithLifecycle()
+    val canRequestAds by AdMobConsentManager.canRequestAds.collectAsStateWithLifecycle()
     var isAdLoaded by remember(adUnitId) { mutableStateOf(false) }
     var hasRequestedLoad by remember(adUnitId) { mutableStateOf(false) }
+    var retryAttempt by remember(adUnitId) { mutableIntStateOf(0) }
+    var retryTrigger by remember(adUnitId) { mutableIntStateOf(0) }
 
     val adView = remember(context, adUnitId) {
         AdView(context).apply {
@@ -52,19 +62,34 @@ fun AdMobBanner(
             adListener = object : AdListener() {
                 override fun onAdLoaded() {
                     isAdLoaded = true
+                    retryAttempt = 0
                 }
 
                 override fun onAdFailedToLoad(error: LoadAdError) {
                     isAdLoaded = false
-                    Log.d("AdMobBanner", "Banner failed to load: ${error.code} - ${error.message}")
+                    if (BuildConfig.DEBUG) {
+                        Log.d("AdMobBanner", "Banner failed to load: ${error.code} - ${error.message}")
+                    }
+                    if (retryAttempt < BANNER_MAX_RETRIES) {
+                        retryAttempt += 1
+                        retryTrigger += 1
+                    }
                 }
             }
         }
     }
 
-    LaunchedEffect(isAdsReady, adView) {
-        if (isAdsReady && !hasRequestedLoad) {
+    LaunchedEffect(isAdsReady, canRequestAds, adView) {
+        if (isAdsReady && canRequestAds && !hasRequestedLoad) {
             hasRequestedLoad = true
+            adView.loadAd(AdRequest.Builder().build())
+        }
+    }
+
+    LaunchedEffect(retryTrigger, isAdsReady, canRequestAds, adView) {
+        if (retryTrigger > 0 && isAdsReady && canRequestAds && !isAdLoaded) {
+            val delayIndex = (retryTrigger - 1).coerceIn(0, BANNER_RETRY_DELAYS_MS.lastIndex)
+            delay(BANNER_RETRY_DELAYS_MS[delayIndex])
             adView.loadAd(AdRequest.Builder().build())
         }
     }

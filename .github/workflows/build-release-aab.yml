@@ -84,8 +84,10 @@ jobs:
         run: |
           set -euo pipefail
           EXPECTED_APP_ID="ca-app-pub-8578270421229564~8880566447"
-          EXPECTED_REAL_BANNER="ca-app-pub-8578270421229564/8106395030"
+          EXPECTED_REAL_BANNER="ca-app-pub-8578270421229564/5383797268"
           FORBIDDEN_TEST_BANNER="ca-app-pub-3940256099942544/6300978111"
+          EXPECTED_REAL_INTERSTITIAL="ca-app-pub-8578270421229564/2729713760"
+          FORBIDDEN_TEST_INTERSTITIAL="ca-app-pub-3940256099942544/1033173712"
 
           APK_SRC="app/build/outputs/apk/release/app-release.apk"
           if [ ! -s "${APK_SRC}" ]; then
@@ -156,6 +158,18 @@ jobs:
           fi
           echo "Verified Google Test banner unit ID is ABSENT from Release DEX."
 
+          if ! grep -aq "${EXPECTED_REAL_INTERSTITIAL}" "${DEX_DIR}"/classes*.dex; then
+            echo "::error::Real AdMob interstitial unit ID (${EXPECTED_REAL_INTERSTITIAL}) missing from Release DEX!"
+            exit 1
+          fi
+          echo "Verified real AdMob interstitial unit ID in Release DEX: ${EXPECTED_REAL_INTERSTITIAL}"
+
+          if grep -aq "${FORBIDDEN_TEST_INTERSTITIAL}" "${DEX_DIR}"/classes*.dex; then
+            echo "::error::Google Test interstitial unit ID (${FORBIDDEN_TEST_INTERSTITIAL}) FOUND in Release DEX!"
+            exit 1
+          fi
+          echo "Verified Google Test interstitial unit ID is ABSENT from Release DEX."
+
           if ! grep -Fq "androidx.work.impl.WorkDatabase_Impl: WorkDatabase_Impl()" app/build/outputs/mapping/release/seeds.txt; then
             echo "::error::R8 stripped WorkDatabase_Impl.<init>()! Release app would crash on launch."
             exit 1
@@ -195,7 +209,7 @@ jobs:
           {
             echo "نسخة **Release** رسمية لتطبيق **GL Live (${TAG} • البناء #${BUILD_NUM})**"
             echo ""
-            echo "- نوع النسخة: **Release** (R8 + تقليص الموارد • **إعلانات AdMob الحقيقية مفعّلة**)"
+            echo "- نوع النسخة: **Release** (R8 + تقليص الموارد • **إعلانات AdMob الحقيقية مفعّلة: Banner + Interstitial**)"
             echo "- ملف التثبيت المباشر: \`${APK_NAME}\` (${APK_SIZE})"
             echo "- رمز التحديث: \`${SHORT_SHA}\`"
             echo "- بصمة شهادة التوقيع (SHA-256): \`${CERT_SHA256_COLON}\`"

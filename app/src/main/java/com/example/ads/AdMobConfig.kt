@@ -1,5 +1,6 @@
 package com.example.ads
 
+import android.app.Activity
 import android.content.Context
 import android.util.Log
 import com.example.BuildConfig
@@ -23,8 +24,11 @@ object AdMobConfig {
     /** Real AdMob App ID configured in AndroidManifest.xml */
     const val APP_ID: String = "ca-app-pub-8578270421229564~8880566447"
 
-    /** User's production AdMob ad unit ID */
-    const val RELEASE_BANNER_UNIT_ID: String = "ca-app-pub-8578270421229564/8106395030"
+    /** Production AdMob Banner ad unit ID */
+    const val RELEASE_BANNER_UNIT_ID: String = "ca-app-pub-8578270421229564/5383797268"
+
+    /** Production AdMob Interstitial ad unit ID */
+    const val RELEASE_INTERSTITIAL_UNIT_ID: String = "ca-app-pub-8578270421229564/2729713760"
 
     private val initialized = AtomicBoolean(false)
     private val _isInitialized = MutableStateFlow(false)
@@ -32,6 +36,8 @@ object AdMobConfig {
     private val initScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun bannerUnitId(): String = BuildConfig.ADMOB_BANNER_UNIT_ID
+
+    fun interstitialUnitId(): String = BuildConfig.ADMOB_INTERSTITIAL_UNIT_ID
 
     fun isReleaseUnitActive(): Boolean = BuildConfig.USE_REAL_ADS && !BuildConfig.DEBUG
 
@@ -84,6 +90,22 @@ object AdMobConfig {
         }
     }
 
+    /**
+     * Gathers user consent via Google UMP and initializes MobileAds once consent permits.
+     * Returning users with stored consent initialize immediately while consent refreshes.
+     */
+    fun initializeWithConsent(activity: Activity) {
+        val appContext = activity.applicationContext
+        if (AdMobConsentManager.canRequestAdsNow(appContext)) {
+            initialize(appContext)
+        }
+        AdMobConsentManager.gatherConsent(activity) { canRequest ->
+            if (canRequest) {
+                initialize(appContext)
+            }
+        }
+    }
+
     fun initialize(context: Context) {
         if (!initialized.compareAndSet(false, true)) return
         val appContext = context.applicationContext
@@ -92,14 +114,16 @@ object AdMobConfig {
                 configureTestDevices(appContext)
                 MobileAds.initialize(appContext) { status ->
                     _isInitialized.value = true
+                    InterstitialAdManager.preload(appContext)
                     if (BuildConfig.DEBUG) {
                         Log.d(
                             TAG,
-                            "MobileAds initialized (releaseUnit=${isReleaseUnitActive()}, unit=${bannerUnitId()}): ${status.adapterStatusMap.keys}"
+                            "MobileAds initialized (releaseUnit=${isReleaseUnitActive()}, banner=${bannerUnitId()}, interstitial=${interstitialUnitId()}): ${status.adapterStatusMap.keys}"
                         )
                     }
                 }
             }.onFailure { err ->
+                initialized.set(false)
                 Log.w(TAG, "MobileAds init skipped: ${err.message}")
             }
         }

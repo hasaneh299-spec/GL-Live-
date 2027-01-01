@@ -30,11 +30,12 @@
 -keep class com.example.notifications.** { *; }
 -keep class com.example.ads.** { *; }
 
-# Google Mobile Ads (AdMob)
+# Google Mobile Ads (AdMob) & User Messaging Platform (Consent)
 -keep class com.google.android.gms.ads.** { *; }
 -keep class com.google.android.gms.internal.ads.** { *; }
 -dontwarn com.google.android.gms.ads.**
 -dontwarn com.google.android.gms.ads.identifier.**
+-dontwarn com.google.android.ump.**
 
 # WorkManager Workers & Initialization
 -keep class * extends androidx.work.ListenableWorker { *; }

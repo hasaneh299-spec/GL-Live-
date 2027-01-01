@@ -23,14 +23,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import android.app.Activity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
+import com.example.ads.AdMobConsentManager
 import com.example.ui.theme.DisplayLatinFontFamily
 
 @Composable
@@ -144,6 +149,9 @@ fun PrivacyPolicyDialog(
     isAr: Boolean,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
+    val privacyOptionsRequired by AdMobConsentManager.isPrivacyOptionsRequired.collectAsStateWithLifecycle()
+
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("privacy_policy_dialog"),
@@ -195,9 +203,9 @@ fun PrivacyPolicyDialog(
                 PrivacyBulletSection(
                     title = if (isAr) "الإعلانات (Google AdMob)" else "Advertising (Google AdMob)",
                     body = if (isAr) {
-                        "قد يعرض التطبيق إعلانات عبر خدمة Google AdMob التي قد تستخدم معرّف الإعلانات وفق سياسة خصوصية Google."
+                        "قد يعرض التطبيق إعلانات بانر وإعلانات بينية متباعدة عبر خدمة Google AdMob مع احترام موافقة المستخدم وسياسة خصوصية Google. جميع خدمات $appName مجانية بدون إعلانات بمكافأة."
                     } else {
-                        "The app may display banner ads through Google AdMob, which may use the Advertising ID according to Google's privacy policy."
+                        "The app may display banner and occasional interstitial ads through Google AdMob while respecting user consent and Google's privacy policy. All $appName features remain free with no rewarded ads."
                     }
                 )
                 PrivacyBulletSection(
@@ -210,6 +218,23 @@ fun PrivacyPolicyDialog(
                 )
                 Spacer(Modifier.height(2.dp))
             }
+        },
+        dismissButton = if (privacyOptionsRequired) {
+            {
+                TextButton(
+                    onClick = {
+                        val activity = context as? Activity
+                        if (activity != null) {
+                            AdMobConsentManager.showPrivacyOptionsForm(activity)
+                        }
+                    },
+                    modifier = Modifier.testTag("privacy_ad_options_button")
+                ) {
+                    Text(if (isAr) "خيارات خصوصية الإعلانات" else "Ad Privacy Options")
+                }
+            }
+        } else {
+            null
         },
         confirmButton = {
             Button(

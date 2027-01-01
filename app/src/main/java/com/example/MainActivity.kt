@@ -72,6 +72,7 @@ import com.example.data.appStrings
 import com.example.notifications.NotificationHelper
 import com.example.ui.components.GlobalSearchSheet
 import com.example.ads.AdMobConfig
+import com.example.ads.InterstitialAdManager
 import com.example.data.AppUpdateChecker
 import com.example.data.UpdateCheckResult
 import com.example.ui.components.AdMobBanner
@@ -102,7 +103,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         com.example.data.PlayerPhotoResolver.init(this)
-        AdMobConfig.initialize(this)
+        InterstitialAdManager.markSessionStarted()
+        AdMobConfig.initializeWithConsent(this)
         NotificationHelper.createChannels(this)
         runCatching { com.example.notifications.LiveScoreBackgroundWorker.schedule(this) }
         handleNotificationIntent(intent)
@@ -159,6 +161,12 @@ private fun BalaShootAppShell(viewModel: MainViewModel) {
     val route = uiState.backStack.lastOrNull() ?: AppRoute.MainTabs
     val showChrome = route is AppRoute.MainTabs
     val context = LocalContext.current
+    val activity = context as? ComponentActivity
+    val navigateWithAd: (AppRoute) -> Unit = { target ->
+        InterstitialAdManager.showOnTransitionIfAllowed(activity) {
+            viewModel.navigate(target)
+        }
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     val updateScope = rememberCoroutineScope()
     var availableUpdate by remember { mutableStateOf<UpdateCheckResult.UpdateAvailable?>(null) }
@@ -311,8 +319,8 @@ private fun BalaShootAppShell(viewModel: MainViewModel) {
                                         onSelectFilter = viewModel::selectMatchFilter,
                                         onSelectLeagueFilter = viewModel::selectLeagueFilter,
                                         onSearchChange = viewModel::updateMatchSearch,
-                                        onMatchClick = { viewModel.navigate(AppRoute.MatchDetail(it)) },
-                                        onLeagueClick = { viewModel.navigate(AppRoute.LeagueDetail(it)) },
+                                        onMatchClick = { navigateWithAd(AppRoute.MatchDetail(it)) },
+                                        onLeagueClick = { navigateWithAd(AppRoute.LeagueDetail(it)) },
                                         onToggleMatchAlert = viewModel::toggleMatchAlert,
                                         onOpenNotifications = { viewModel.navigate(AppRoute.NotificationsCenter) },
                                         onOpenGlobalSearch = { viewModel.setGlobalSearchVisible(true) },
@@ -342,7 +350,7 @@ private fun BalaShootAppShell(viewModel: MainViewModel) {
                                         onRefresh = { viewModel.refreshNews(forceRefresh = true) },
                                         onArticleClick = {
                                             viewModel.clearTranslatedPreview()
-                                            viewModel.navigate(AppRoute.NewsDetail(it.id))
+                                            navigateWithAd(AppRoute.NewsDetail(it.id))
                                         }
                                     )
                                     BottomTab.STANDINGS -> StandingsScreen(
@@ -353,14 +361,14 @@ private fun BalaShootAppShell(viewModel: MainViewModel) {
                                         strings = strings,
                                         onSearchChange = viewModel::updateStandingsSearch,
                                         onToggleLeagueFav = viewModel::toggleFavoriteLeague,
-                                        onLeagueClick = { viewModel.navigate(AppRoute.LeagueDetail(it)) },
+                                        onLeagueClick = { navigateWithAd(AppRoute.LeagueDetail(it)) },
                                         onRefreshStandings = viewModel::refreshTopStandings,
-                                        onTeamClick = { viewModel.navigate(AppRoute.TeamDetail(it)) }
+                                        onTeamClick = { navigateWithAd(AppRoute.TeamDetail(it)) }
                                     )
                                     BottomTab.MORE -> MoreScreen(
                                         settings = settings,
                                         strings = strings,
-                                        onOpenTransfers = { viewModel.navigate(AppRoute.TransfersMarket) },
+                                        onOpenTransfers = { navigateWithAd(AppRoute.TransfersMarket) },
                                         onOpenFavorites = { viewModel.navigate(AppRoute.FavoritesManager) },
                                         onOpenNotifications = { viewModel.navigate(AppRoute.NotificationsCenter) },
                                         onLanguageChange = viewModel::setLanguage,
@@ -373,7 +381,7 @@ private fun BalaShootAppShell(viewModel: MainViewModel) {
                                         onAutoLiveRefreshChange = viewModel::setAutoLiveRefresh,
                                         loadedMatchesCount = uiState.matches.size,
                                         matches = uiState.matches,
-                                        onMatchClick = { viewModel.navigate(AppRoute.MatchDetail(it)) },
+                                        onMatchClick = { navigateWithAd(AppRoute.MatchDetail(it)) },
                                         onOpenSavedNews = viewModel::openSavedNews,
                                         onDataSaverModeChange = viewModel::setDataSaverMode,
                                         onEnglishShortTeamNamesChange = viewModel::setEnglishShortTeamNames

@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.balashoot.kqzmtp"
     minSdk = 24
     targetSdk = 37
-    versionCode = 13
-    versionName = "1.9.3"
+    versionCode = 14
+    versionName = "1.9.4"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -45,7 +45,8 @@ android {
       isCrunchPngs = false
       isMinifyEnabled = true
       isShrinkResources = true
-      buildConfigField("String", "ADMOB_BANNER_UNIT_ID", "\"ca-app-pub-8578270421229564/8106395030\"")
+      buildConfigField("String", "ADMOB_BANNER_UNIT_ID", "\"ca-app-pub-8578270421229564/5383797268\"")
+      buildConfigField("String", "ADMOB_INTERSTITIAL_UNIT_ID", "\"ca-app-pub-8578270421229564/2729713760\"")
       buildConfigField("Boolean", "USE_REAL_ADS", "true")
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
@@ -54,6 +55,7 @@ android {
     }
     debug {
       buildConfigField("String", "ADMOB_BANNER_UNIT_ID", "\"ca-app-pub-3940256099942544/6300978111\"")
+      buildConfigField("String", "ADMOB_INTERSTITIAL_UNIT_ID", "\"ca-app-pub-3940256099942544/1033173712\"")
       buildConfigField("Boolean", "USE_REAL_ADS", "false")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
@@ -130,6 +132,7 @@ dependencies {
   // implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
   implementation(libs.play.services.ads)
+  implementation(libs.user.messaging.platform)
   implementation(libs.androidx.work.runtime.ktx)
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)

@@ -120,10 +120,10 @@ private fun DrawScope.drawBroadcastStadiumPitch(
     val fieldW = w - padX * 2f
     val fieldH = h - padY * 2f
 
-    // Mowed grass stripes with subtle checkerboard cross-cut
-    val turfA = Color(0xFF168350)
-    val turfB = Color(0xFF116F43)
-    val turfC = Color(0xFF14794A)
+    // Vibrant emerald mowed grass stripes matching broadcast stadium style
+    val turfA = Color(0xFF1F8F54)
+    val turfB = Color(0xFF187C47)
+    val turfC = Color(0xFF1C864E)
     val stripeH = h / stripes
     val colW = w / 6f
     for (i in 0 until stripes) {
@@ -425,8 +425,8 @@ private fun BroadcastPlayerNode(
     val containerW = maxPillW + 8.dp
     val isLargeNode = avatarSize >= 46.dp
 
-    val targetOffsetX = (pitchW * xFraction.coerceIn(0.095f, 0.905f)) - (containerW / 2)
-    val targetOffsetY = (pitchH * yFraction.coerceIn(0.06f, 0.90f)) - (avatarSize / 2)
+    val targetOffsetX = (pitchW * xFraction.coerceIn(0.105f, 0.895f)) - (containerW / 2)
+    val targetOffsetY = (pitchH * yFraction.coerceIn(0.065f, 0.90f)) - (avatarSize / 2)
 
     val animatedX by animateDpAsState(
         targetValue = targetOffsetX,
@@ -583,20 +583,20 @@ private fun BroadcastPlayerNode(
                 )
             }
 
-            if (!useJerseys && !node.headshotUrl.isNullOrBlank()) {
+            if (!useJerseys) {
                 PlayerAvatar(
                     headshotUrl = node.headshotUrl,
                     contentDescription = rawName,
                     playerName = node.fullNameEn ?: node.nameEn,
                     teamHint = teamHint,
                     size = avatarSize,
-                    containerColor = Color(0xFFF8FAFC),
+                    containerColor = Color.White,
                     fallbackText = if (node.number > 0) node.number.toString() else node.positionCode.take(2),
                     modifier = Modifier
-                        .shadow(if (isSelected || isMvp) 10.dp else 5.dp, CircleShape)
-                        .border(if (isSelected) 2.8.dp else if (compact) 2.dp else 2.4.dp, effectiveRing, CircleShape)
-                        .padding(1.dp)
-                        .border(0.8.dp, Color(0xFF0A1419).copy(alpha = 0.55f), CircleShape)
+                        .shadow(if (isSelected || isMvp) 10.dp else 6.dp, CircleShape)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .border(if (isSelected) 3.dp else if (compact) 2.2.dp else 2.6.dp, effectiveRing, CircleShape)
                 )
             } else {
                 FootballJerseyIcon(
@@ -657,20 +657,20 @@ private fun BroadcastPlayerNode(
                     .offset(x = 5.dp, y = (-3).dp)
             )
 
-            // Live performance rating pill anchored cleanly above nameplate gap
+            // Floating rating badge anchored cleanly at the right edge of the photo ring
             if (rating != null) {
                 PlayerRatingPill(
                     rating = rating,
-                    compact = true,
+                    compact = compact,
                     modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .offset(x = 6.dp, y = (-2).dp)
-                        .shadow(2.dp, RoundedCornerShape(5.dp))
+                        .align(Alignment.CenterEnd)
+                        .offset(x = if (compact) 11.dp else 14.dp, y = 4.dp)
+                        .shadow(3.dp, RoundedCornerShape(6.dp))
                 )
             }
         }
 
-        // Sleek frosted broadcast nameplate with player name only (jersey already displays the number)
+        // Crisp dark translucent nameplate beneath the player circle
         Box(
             modifier = Modifier
                 .padding(top = 3.dp)
@@ -678,27 +678,24 @@ private fun BroadcastPlayerNode(
                 .shadow(if (isSelected) 5.dp else 2.dp, RoundedCornerShape(6.dp))
                 .clip(RoundedCornerShape(6.dp))
                 .background(
-                    Brush.verticalGradient(
-                        if (isSelected) listOf(Color(0xF50E2F44), Color(0xF5091B29))
-                        else listOf(Color(0xF0102028), Color(0xEC071116))
-                    )
+                    if (isSelected) Color(0xF20E2F44) else Color(0xDA0B1920)
                 )
                 .border(
                     width = if (isSelected) 1.dp else 0.5.dp,
                     color = when {
                         isSelected -> Color(0xFF38BDF8)
                         isMvp -> GoldStar.copy(alpha = 0.72f)
-                        else -> Color.White.copy(alpha = 0.16f)
+                        else -> Color.White.copy(alpha = 0.14f)
                     },
                     shape = RoundedCornerShape(6.dp)
                 )
-                .padding(horizontal = if (compact) 3.5.dp else 5.dp, vertical = 1.dp),
+                .padding(horizontal = if (compact) 4.dp else 6.dp, vertical = 1.5.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = shortSurname,
                 color = Color.White,
-                fontSize = if (compact) 7.8.sp else if (isLargeNode) 9.2.sp else 8.8.sp,
+                fontSize = if (compact) 8.2.sp else if (isLargeNode) 9.8.sp else 9.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -813,16 +810,19 @@ fun FootballPitchView(
                 .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(18.dp))
                 .background(Color(0xFF071117))
         ) {
-            // Compact broadcast header bar
+            // Broadcast header bar tinted with the team's primary color into deep stadium green
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(
-                        Brush.horizontalGradient(
-                            listOf(accent.copy(alpha = 0.34f), Color(0xFF0E1D27), Color(0xFF091319))
+                        Brush.verticalGradient(
+                            listOf(
+                                accent.copy(alpha = 0.42f),
+                                Color(0xFF134832)
+                            )
                         )
                     )
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (activeTeam != null) {
@@ -881,18 +881,18 @@ fun FootballPitchView(
                 }
             }
 
-            // Compact, unobstructed stadium pitch with fluid container-based sizing
+            // Spacious emerald stadium pitch with crisp circular player photos
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(0.84f)
+                    .aspectRatio(0.76f)
             ) {
                 val pitchW = maxWidth
                 val pitchH = maxHeight
                 val maxOutfieldRow = remember(laidOut) {
                     laidOut.filter { it.rowIndex > 0 }.maxOfOrNull { it.rowSize } ?: 4
                 }
-                val baseAvatar = (pitchW * if (maxOutfieldRow >= 5) 0.100f else 0.112f).coerceIn(32.dp, 46.dp)
+                val baseAvatar = (pitchW * if (maxOutfieldRow >= 5) 0.112f else 0.130f).coerceIn(38.dp, 54.dp)
 
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     drawBroadcastStadiumPitch(
@@ -944,7 +944,7 @@ fun FootballPitchView(
                         mvpPulse = mvpPulse,
                         homeScore = homeScore,
                         awayScore = awayScore,
-                        useJerseys = true,
+                        useJerseys = false,
                         onPlayerClick = onPlayerClick,
                         onNodeClick = onNodeClick
                     )

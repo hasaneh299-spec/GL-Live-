@@ -360,6 +360,8 @@ fun MatchTopRatingsPodiumCard(
                                 playerName = entry.node.fullNameEn ?: entry.node.nameEn,
                                 teamHint = entry.team.nameEn,
                                 size = if (isMvp) 56.dp else 46.dp,
+                                containerColor = Color.White,
+                                fallbackText = if (entry.node.number > 0) entry.node.number.toString() else entry.node.positionCode.take(2),
                                 modifier = Modifier
                                     .border(if (isMvp) 2.5.dp else 2.dp, medalColor, CircleShape)
                             )

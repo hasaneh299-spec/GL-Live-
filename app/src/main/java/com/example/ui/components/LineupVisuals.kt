@@ -538,26 +538,20 @@ fun LineupGroupedListView(
                                         color = if (isSelected && safeAccent.luminance() <= 0.55f) Color.White else MaterialTheme.colorScheme.onSurface
                                     )
                                 }
-                                if (!node.headshotUrl.isNullOrBlank()) {
-                                    PlayerAvatar(
-                                        headshotUrl = node.headshotUrl,
-                                        contentDescription = node.displayName(language),
-                                        playerName = node.fullNameEn ?: node.nameEn,
-                                        teamHint = teamHint,
-                                        size = 42.dp,
-                                        modifier = Modifier.border(
-                                            width = if (isSelected) 2.2.dp else 1.5.dp,
-                                            color = if (isSelected) safeAccent else dotColor.copy(alpha = 0.55f),
-                                            shape = CircleShape
-                                        )
+                                PlayerAvatar(
+                                    headshotUrl = node.headshotUrl,
+                                    contentDescription = node.displayName(language),
+                                    playerName = node.fullNameEn ?: node.nameEn,
+                                    teamHint = teamHint,
+                                    size = 44.dp,
+                                    containerColor = Color.White,
+                                    fallbackText = if (node.number > 0) node.number.toString() else node.positionCode.take(2),
+                                    modifier = Modifier.border(
+                                        width = if (isSelected) 2.4.dp else 1.8.dp,
+                                        color = if (isSelected) safeAccent else safeAccent.copy(alpha = 0.72f),
+                                        shape = CircleShape
                                     )
-                                } else {
-                                    JerseyFallbackCircle(
-                                        number = node.number,
-                                        kitColor = teamColor,
-                                        size = 42.dp
-                                    )
-                                }
+                                )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -1071,22 +1065,16 @@ fun LineupPlayerQuickSheet(
                     .padding(14.dp)
             ) {
                 Box(contentAlignment = Alignment.BottomEnd) {
-                    if (!node.headshotUrl.isNullOrBlank()) {
-                        PlayerAvatar(
-                            headshotUrl = node.headshotUrl,
-                            contentDescription = node.displayName(language),
-                            playerName = node.fullNameEn ?: node.nameEn,
-                            teamHint = team.nameEn,
-                            size = 68.dp,
-                            modifier = Modifier.border(2.5.dp, safeTeamColor, CircleShape)
-                        )
-                    } else {
-                        JerseyFallbackCircle(
-                            number = node.number,
-                            kitColor = teamColor,
-                            size = 68.dp
-                        )
-                    }
+                    PlayerAvatar(
+                        headshotUrl = node.headshotUrl,
+                        contentDescription = node.displayName(language),
+                        playerName = node.fullNameEn ?: node.nameEn,
+                        teamHint = team.nameEn,
+                        size = 68.dp,
+                        containerColor = Color.White,
+                        fallbackText = if (node.number > 0) node.number.toString() else node.positionCode.take(2),
+                        modifier = Modifier.border(2.6.dp, safeTeamColor, CircleShape)
+                    )
                     if (node.number > 0) {
                         Box(
                             modifier = Modifier

@@ -69,10 +69,13 @@ fun PlayerAvatar(
     }
 
     val activeUrl = when {
-        !resolvedUrl.isNullOrBlank() && !resolvedFailed -> resolvedUrl
         !headshotUrl.isNullOrBlank() && !primaryFailed -> headshotUrl
+        !resolvedUrl.isNullOrBlank() && !resolvedFailed -> resolvedUrl
         else -> null
     }
+
+    val isLightContainer = (containerColor.red * 0.299f + containerColor.green * 0.587f + containerColor.blue * 0.114f) > 0.6f
+    val fallbackFgColor = if (isLightContainer) Color(0xFF0F172A) else MaterialTheme.colorScheme.onPrimaryContainer
 
     val fallbackContent: @Composable () -> Unit = {
         Box(
@@ -84,17 +87,17 @@ fun PlayerAvatar(
             if (!fallbackText.isNullOrBlank()) {
                 Text(
                     text = fallbackText,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = fallbackFgColor,
                     fontFamily = DisplayLatinFontFamily,
                     fontWeight = FontWeight.ExtraBold,
-                    fontSize = (size.value * 0.31f).coerceIn(9f, 18f).sp
+                    fontSize = (size.value * 0.31f).coerceIn(10f, 18f).sp
                 )
             } else {
                 Icon(
                     imageVector = Icons.Rounded.Person,
                     contentDescription = null,
                     modifier = Modifier.size(size * 0.56f),
-                    tint = MaterialTheme.colorScheme.primary
+                    tint = fallbackFgColor.copy(alpha = if (isLightContainer) 0.55f else 0.9f)
                 )
             }
         }
